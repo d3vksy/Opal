@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
             },
         },
     },
+    async rewrites() {
+        return [
+            {
+                source: "/@:username/:path+",
+                destination: "/u/:username/:path+",
+            },
+        ];
+    },
 };
 
 export default nextConfig;
