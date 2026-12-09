@@ -1,0 +1,151 @@
+/* Auth shell variables (S02 mockup auth-shell.css). Scoped to the login
+   screen; dark is the default and light follows the system setting. */
+.root {
+    color-scheme: dark;
+    --page: #0f0f0e;
+    --panel: #232220;
+    --panel-fg: #f2f0eb;
+    --panel-muted: #a8a39a;
+    --brand: #161514;
+    --brand-fg: #ffffff;
+    --brand-muted: #cfcbc3;
+    --brand-line: #2e2c29;
+    --gh-bg: #ffffff;
+    --gh-fg: #1c1b19;
+    --gh-hover: #eceae5;
+    --alert-bg: #3a1d19;
+    --alert-line: #6b2a22;
+    --alert-fg: #ffb4a8;
+    --focus-ring: #7ed9cb;
+    --shell-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    /* Mockup glows split into two layers so each can drift on its own:
+       top = mint, bottom = peach over sky (same stacking as the mockup). */
+    --glow-top: radial-gradient(
+        70% 55% at 100% 100%,
+        rgba(95, 208, 181, 0.32),
+        transparent 65%
+    );
+    --glow-bottom:
+        radial-gradient(
+            55% 45% at 0% 100%,
+            rgba(255, 168, 119, 0.26),
+            transparent 65%
+        ),
+        radial-gradient(
+            45% 35% at 60% 78%,
+            rgba(127, 169, 240, 0.28),
+            transparent 65%
+        );
+    --gh-icon-filter: none;
+}
+
+@media (prefers-color-scheme: light) {
+    .root {
+        color-scheme: light;
+        --page: #e9e6e0;
+        --panel: #ffffff;
+        --panel-fg: #1c1b19;
+        --panel-muted: #66625b;
+        --brand: #f4f1ea;
+        --brand-fg: #1c1b19;
+        --brand-muted: #4a4741;
+        --brand-line: #e4e1db;
+        --gh-bg: #1c1b19;
+        --gh-fg: #ffffff;
+        --gh-hover: #34322e;
+        --alert-bg: #fdf1ef;
+        --alert-line: #f3c7c0;
+        --alert-fg: #b42318;
+        --focus-ring: #0e7c74;
+        --shell-shadow: 0 30px 80px rgba(28, 27, 25, 0.14);
+        --glow-top: radial-gradient(
+            55% 45% at 95% 95%,
+            rgba(95, 208, 181, 0.55),
+            transparent 70%
+        );
+        --glow-bottom:
+            radial-gradient(
+                50% 45% at 10% 90%,
+                rgba(255, 168, 119, 0.5),
+                transparent 70%
+            ),
+            radial-gradient(
+                45% 40% at 70% 60%,
+                rgba(127, 169, 240, 0.45),
+                transparent 70%
+            );
+        --gh-icon-filter: invert(1);
+    }
+}
+
+.brandPanel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background-color: var(--brand);
+}
+
+/* Decorative glow layers behind the content. At rest (first frame and
+   reduced motion) they match the static mockup; the animation moves only
+   transform and opacity so it stays on the compositor. */
+.brandPanel::before,
+.brandPanel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    will-change: transform, opacity;
+}
+
+.brandPanel::before {
+    background-image: var(--glow-bottom);
+    animation: opal-drift-bottom 26s ease-in-out infinite alternate;
+}
+
+.brandPanel::after {
+    background-image: var(--glow-top);
+    animation: opal-drift-top 19s ease-in-out infinite alternate;
+}
+
+/* No rotation: the glows are clipped at the layer edge, so the layer must
+   always cover the panel. Each scale adds (scale - 1) / 2 of margin per side,
+   which stays larger than the translate on that axis. */
+@keyframes opal-drift-bottom {
+    50% {
+        transform: translate(3%, 2%) scale(1.1);
+        opacity: 0.8;
+    }
+    100% {
+        transform: translate(-3%, 3%) scale(1.12);
+    }
+}
+
+@keyframes opal-drift-top {
+    50% {
+        transform: translate(-4%, -2%) scale(1.12);
+    }
+    100% {
+        transform: translate(-2%, -4%) scale(1.12);
+        opacity: 0.75;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .brandPanel::before,
+    .brandPanel::after {
+        animation: none;
+    }
+}
+
+/* Same breakpoint as the page's max-[900px] utilities. The mockup's small
+   glow tile has a hard edge, so it stays still here instead of drifting. */
+@media (width < 900px) {
+    .brandPanel::before,
+    .brandPanel::after {
+        background-size: 180px;
+        animation: none;
+    }
+}
