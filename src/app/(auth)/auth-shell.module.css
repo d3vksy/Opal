@@ -1,5 +1,6 @@
-/* Auth shell variables (S02 mockup auth-shell.css). Scoped to the login
-   screen; dark is the default and light follows the system setting. */
+/* Auth shell variables (mockup auth-shell.css), shared by S02 and S06 and
+   scoped to the auth screens; dark is the default and light follows the
+   system setting. */
 .root {
     color-scheme: dark;
     --page: #0f0f0e;
