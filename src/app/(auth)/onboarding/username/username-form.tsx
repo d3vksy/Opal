@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { isUsernameAvailable } from "@/lib/data/account";
 import { suggestUsernames, usernameProblem } from "@/lib/username";
+import { markWelcome } from "@/lib/welcome";
 
 import { focusRing } from "../../auth-shell";
 
@@ -122,6 +123,9 @@ export function UsernameForm({
         if (status !== "available") return;
         // Mock phase: nothing is saved yet; the username is claimed once the
         // backend exists.
+        // The welcome toast lives in the app; elsewhere the flag would linger
+        // and greet a later visit instead.
+        if (/^\/notes(?:[/?#]|$)/.test(next)) markWelcome();
         router.push(next);
     }
 
