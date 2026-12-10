@@ -1,0 +1,28 @@
+// Data access for the current account. The signatures are the ones the real
+// backend will implement; for now they read mock data (frontend-first phase).
+import {
+    mockLatencyMs,
+    mockSessionUser,
+    mockTakenUsernames,
+} from "@/mocks/account";
+
+import { isReservedUsername } from "../username";
+
+export type CurrentUser = {
+    id: string;
+    githubLogin: string;
+};
+
+function delay(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function getCurrentUser(): Promise<CurrentUser> {
+    return { ...mockSessionUser };
+}
+
+/** Whether `name` can be claimed. Reserved names count as taken. */
+export async function isUsernameAvailable(name: string): Promise<boolean> {
+    await delay(mockLatencyMs);
+    return !isReservedUsername(name) && !mockTakenUsernames.has(name);
+}

@@ -18,6 +18,14 @@
     --alert-line: #6b2a22;
     --alert-fg: #ffb4a8;
     --focus-ring: #7ed9cb;
+    --field: #1a1918;
+    --field-line: #77726a;
+    --ok: #7ed9cb;
+    --bad: #ff8a7a;
+    --cta-bg: #f2f0eb;
+    --cta-fg: #1c1b19;
+    --cta-disabled-bg: #34322f;
+    --cta-disabled-fg: #77736b;
     --shell-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
     /* Mockup glows split into two layers so each can drift on its own:
        top = mint, bottom = peach over sky (same stacking as the mockup). */
@@ -58,6 +66,14 @@
         --alert-line: #f3c7c0;
         --alert-fg: #b42318;
         --focus-ring: #0e7c74;
+        --field: #ffffff;
+        --field-line: #938e84;
+        --ok: #0e7c74;
+        --bad: #b42318;
+        --cta-bg: #1c1b19;
+        --cta-fg: #ffffff;
+        --cta-disabled-bg: #f1efeb;
+        --cta-disabled-fg: #a19c93;
         --shell-shadow: 0 30px 80px rgba(28, 27, 25, 0.14);
         --glow-top: radial-gradient(
             55% 45% at 95% 95%,
