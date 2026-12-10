@@ -1,13 +1,7 @@
 import { Suspense } from "react";
 
-import Image from "next/image";
-
-import {
-    AuthShell,
-    brandHeadingClass,
-    brandTextClass,
-    focusRing,
-} from "../auth-shell";
+import { AuthShell, brandHeadingClass, brandTextClass } from "../auth-shell";
+import { GitHubSignInButton } from "./github-sign-in-button";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -35,6 +29,15 @@ async function SignInError({ searchParams }: { searchParams: SearchParams }) {
                 GitHub sign-in was canceled or failed. Please try again.
             </span>
         </div>
+    );
+}
+
+async function GitHubSignIn({ searchParams }: { searchParams: SearchParams }) {
+    const { next } = await searchParams;
+    return (
+        <GitHubSignInButton
+            next={(Array.isArray(next) ? next[0] : next) ?? null}
+        />
     );
 }
 
@@ -76,20 +79,9 @@ export default function LoginPage({
             <Suspense fallback={null}>
                 <SignInError searchParams={searchParams} />
             </Suspense>
-            {/* No handler yet: GitHub OAuth is wired up separately. */}
-            <button
-                type="button"
-                className={`inline-flex h-[50px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-transparent bg-(--gh-bg) px-[18px] text-[15px] leading-none font-semibold whitespace-nowrap text-(--gh-fg) hover:bg-(--gh-hover) ${focusRing}`}
-            >
-                <Image
-                    src="/github-mark.svg"
-                    alt=""
-                    width={20}
-                    height={20}
-                    className="size-5 [filter:var(--gh-icon-filter)]"
-                />
-                Continue with GitHub
-            </button>
+            <Suspense fallback={<GitHubSignInButton next={null} />}>
+                <GitHubSignIn searchParams={searchParams} />
+            </Suspense>
             <p className="mt-1 text-center text-[12px] leading-[1.6] text-(--panel-muted)">
                 Opal reads only your GitHub profile and email. It never accesses
                 your repositories.
