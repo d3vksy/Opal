@@ -11,6 +11,8 @@ import { isReservedUsername } from "../username";
 export type CurrentUser = {
     id: string;
     githubLogin: string;
+    /** GitHub profile picture; null when there is none. */
+    avatarUrl: string | null;
 };
 
 function delay(ms: number) {
