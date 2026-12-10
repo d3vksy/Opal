@@ -18,7 +18,7 @@ export default async function AppLayout({
     const user = await getCurrentUser();
     return (
         <div
-            className={`${styles.root} grid h-screen grid-cols-[260px_minmax(0,1fr)] overflow-hidden bg-(--background) leading-[1.55] text-(--foreground)`}
+            className={`${styles.root} grid h-screen grid-cols-[292px_minmax(0,1fr)] overflow-hidden bg-(--background) leading-[1.55] text-(--foreground)`}
         >
             <NotesProvider publicPagesEnabled={user.publicPagesEnabled}>
                 <Sidebar user={user} />

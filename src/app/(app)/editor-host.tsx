@@ -17,7 +17,13 @@ import { useNotes } from "./notes-context";
 export function EditorHost() {
     const router = useRouter();
     const pathname = usePathname();
-    const { draftKey } = useNotes();
+    const { tree, draftKey, draftParentId } = useNotes();
+    // A draft started inside a note that has since been deleted goes to
+    // the top level instead.
+    const parentId =
+        draftParentId !== null && tree?.some((n) => n.id === draftParentId)
+            ? draftParentId
+            : null;
     const pathId = noteIdFromPath(pathname);
 
     // The draft editor and the note it has created, if any. `epoch` gives a
@@ -48,6 +54,7 @@ export function EditorHost() {
             <NoteEditor
                 key={`draft-${current.key}-${current.epoch}`}
                 note={null}
+                parentId={parentId}
                 onCreated={(id) => {
                     setDraft({ ...current, id });
                     router.replace(`/notes/${encodeURIComponent(id)}`, {
