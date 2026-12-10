@@ -5,7 +5,9 @@
 // Dev toggles, read once per page load from the URL:
 //   ?mock=seed   replace the stored notes with the mockup's sample tree
 //   ?mock=empty  delete every stored note (back to the S07 first-run state)
-// Several can be combined, e.g. ?mock=seed
+//   ?mock=savefail  make every note save fail in this tab (S08-E1)
+//   ?mock=saveok    turn that off again
+// Several can be combined: ?mock=seed,savefail
 
 export type MockNote = {
     id: string;
@@ -22,6 +24,7 @@ export type MockNote = {
 };
 
 const STORAGE_KEY = "opal:mock-notes";
+const SAVE_FAIL_KEY = "opal:mock-savefail";
 
 /** Simulated network latency, so the "Saving…" state is visible. */
 export const mockNotesLatencyMs = 300;
@@ -96,6 +99,22 @@ function applyDevToggle() {
     ).split(",");
     if (modes.includes("seed")) writeMockNotes(seedNotes);
     if (modes.includes("empty")) writeMockNotes([]);
+    if (modes.includes("savefail")) {
+        window.sessionStorage.setItem(SAVE_FAIL_KEY, "1");
+    }
+    if (modes.includes("saveok"))
+        window.sessionStorage.removeItem(SAVE_FAIL_KEY);
+}
+
+/** Whether saves should fail (the ?mock=savefail switch). */
+export function mockSaveFails(): boolean {
+    try {
+        applyDevToggle();
+        return window.sessionStorage.getItem(SAVE_FAIL_KEY) === "1";
+    } catch {
+        // Session storage blocked: the switch is simply off.
+        return false;
+    }
 }
 
 /** Reads every stored note. Throws if storage is unavailable. */

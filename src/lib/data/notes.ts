@@ -3,6 +3,7 @@
 // (frontend-first phase), so they must run on the client.
 import {
     mockNotesLatencyMs,
+    mockSaveFails,
     readMockNotes,
     writeMockNotes,
     type MockNote,
@@ -115,6 +116,7 @@ export function updateNote({
     content?: string;
 }): Promise<DataResult<Note>> {
     return withStore((notes) => {
+        if (mockSaveFails()) throw new Error("Mock save failure");
         const note = notes.find((n) => n.id === id);
         if (!note) return notFound();
         if (title !== undefined) note.title = title;

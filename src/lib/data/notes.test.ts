@@ -15,6 +15,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("window", {
         localStorage: memoryStorage(),
+        sessionStorage: memoryStorage(),
         location: { search: "" },
     });
 });
@@ -99,6 +100,21 @@ describe("mock dev switches", () => {
         expect(flags("opal")).toEqual([true, false]);
         expect(flags("drafts")).toEqual([false, true]);
         expect(flags("roadmap")).toEqual([false, false]);
+    });
+
+    it("fails saves while savefail is on, and saves again after saveok", async () => {
+        let notes = await loadWith("?mock=empty,savefail");
+        const created = await settle(notes.createNote({ title: "Kept" }));
+        if (!created.ok) throw new Error("create failed");
+        const { id } = created.data;
+        expect(await settle(notes.updateNote({ id, title: "Lost" }))).toEqual({
+            ok: false,
+            code: "unavailable",
+        });
+
+        notes = await loadWith("?mock=saveok");
+        const saved = await settle(notes.updateNote({ id, title: "Saved" }));
+        expect(saved.ok && saved.data.title).toBe("Saved");
     });
 
     it("reads notes stored before share flags existed as private", async () => {
