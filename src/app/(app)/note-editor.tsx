@@ -3,6 +3,7 @@
 import { CircleAlert, Globe, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import {
     createNote,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/data/notes";
 import { renderMarkdown } from "@/lib/markdown";
 import { defaultNoteTitle } from "@/lib/note-title";
+import { createPeek, PEEK_KEY, type Peek } from "@/lib/peek";
 import { isNotePublic } from "@/lib/share";
 import {
     clearUnsaved,
@@ -69,6 +71,11 @@ export function NoteEditor({
     );
     // Rendered Markdown while previewing; null while editing.
     const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+    // The same while Option is held in Edit mode. The toggle shows Preview
+    // meanwhile and Edit again on release (the mode itself stays Edit).
+    const [peekHtml, setPeekHtml] = useState<string | null>(null);
+    const shownHtml = previewHtml ?? peekHtml;
+    const peekRef = useRef<Peek | null>(null);
 
     // Save bookkeeping lives in refs: it changes on every keystroke and only
     // `status` and `title` need to re-render.
@@ -252,6 +259,66 @@ export function NoteEditor({
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
     }, []);
 
+    // Hold-to-peek. The body editor is hidden while peeking and loses focus,
+    // so keys are caught on the window: release, another key (whose typing
+    // must reach the editor), or leaving the window or tab ends it. Focus
+    // and the editor's selection go back where they were.
+    useEffect(() => {
+        let disposed = false;
+        let restoreFocus: HTMLElement | null = null;
+        const peek = createPeek((peeking) => {
+            if (disposed) return;
+            if (peeking) {
+                restoreFocus =
+                    document.activeElement instanceof HTMLElement
+                        ? document.activeElement
+                        : null;
+                setPeekHtml(renderMarkdown(latestRef.current.content));
+                return;
+            }
+            // Show the editor now, so focus lands before the key's input.
+            flushSync(() => setPeekHtml(null));
+            restoreFocus?.focus({ preventScroll: true });
+            restoreFocus = null;
+        });
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== PEEK_KEY) peek.otherKeyDown();
+        };
+        const onKeyUp = (event: KeyboardEvent) => {
+            if (event.key === PEEK_KEY) peek.release();
+        };
+        const onBlur = () => peek.release();
+        const onVisibility = () => {
+            if (document.hidden) peek.release();
+        };
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("keyup", onKeyUp);
+        window.addEventListener("blur", onBlur);
+        document.addEventListener("visibilitychange", onVisibility);
+        peekRef.current = peek;
+        return () => {
+            disposed = true;
+            peekRef.current = null;
+            peek.release();
+            window.removeEventListener("keydown", onKeyDown, true);
+            window.removeEventListener("keyup", onKeyUp);
+            window.removeEventListener("blur", onBlur);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
+    }, []);
+
+    function onEditorKeyDown(event: React.KeyboardEvent) {
+        const peek = peekRef.current;
+        if (!peek || previewHtml !== null) return;
+        const alone =
+            event.key === PEEK_KEY &&
+            !event.shiftKey &&
+            !event.ctrlKey &&
+            !event.metaKey;
+        // Other keys are handled on the window (see above).
+        if (alone) peek.keyDown(event.repeat);
+    }
+
     return (
         <>
             <header className="flex h-14 flex-none items-center gap-2.5 pr-5 pl-7 text-[13px]">
@@ -270,13 +337,13 @@ export function NoteEditor({
                             className="inline-flex gap-0.5 rounded-lg bg-(--muted) p-[3px]"
                         >
                             <ModeButton
-                                pressed={previewHtml === null}
+                                pressed={shownHtml === null}
                                 onClick={() => setPreviewHtml(null)}
                             >
                                 Edit
                             </ModeButton>
                             <ModeButton
-                                pressed={previewHtml !== null}
+                                pressed={shownHtml !== null}
                                 onClick={() =>
                                     setPreviewHtml(
                                         renderMarkdown(
@@ -320,37 +387,40 @@ export function NoteEditor({
                             </button>
                         </div>
                     )}
-                    <input
-                        value={title}
-                        onChange={(event) => {
-                            setTitle(event.target.value);
-                            edit({ title: event.target.value });
-                        }}
-                        placeholder="Untitled"
-                        aria-label="Note title"
-                        // A new note starts with the cursor in the title.
-                        autoFocus={note === null}
-                        className="mb-5 block w-full border-0 bg-transparent p-0 text-[36px] leading-[1.2] font-bold tracking-[-0.02em] text-(--foreground) caret-(--accent) outline-none placeholder:text-(--muted-foreground) placeholder:opacity-70"
-                    />
-                    <MarkdownEditor
-                        initialValue={start.content}
-                        onChange={(content) => edit({ content })}
-                        hidden={previewHtml !== null}
-                    />
-                    {previewHtml !== null &&
-                        (previewHtml === "" ? (
-                            <p className="text-(--muted-foreground)">
-                                Nothing to preview yet.
-                            </p>
-                        ) : (
-                            <div
-                                className={prose.prose}
-                                // Sanitized by renderMarkdown.
-                                dangerouslySetInnerHTML={{
-                                    __html: previewHtml,
-                                }}
-                            />
-                        ))}
+                    {/* Title and body: where Option peeks at the preview. */}
+                    <div onKeyDown={onEditorKeyDown}>
+                        <input
+                            value={title}
+                            onChange={(event) => {
+                                setTitle(event.target.value);
+                                edit({ title: event.target.value });
+                            }}
+                            placeholder="Untitled"
+                            aria-label="Note title"
+                            // A new note starts with the cursor in the title.
+                            autoFocus={note === null}
+                            className="mb-5 block w-full border-0 bg-transparent p-0 text-[36px] leading-[1.2] font-bold tracking-[-0.02em] text-(--foreground) caret-(--accent) outline-none placeholder:text-(--muted-foreground) placeholder:opacity-70"
+                        />
+                        <MarkdownEditor
+                            initialValue={start.content}
+                            onChange={(content) => edit({ content })}
+                            hidden={shownHtml !== null}
+                        />
+                        {shownHtml !== null &&
+                            (shownHtml === "" ? (
+                                <p className="text-(--muted-foreground)">
+                                    Nothing to preview yet.
+                                </p>
+                            ) : (
+                                <div
+                                    className={prose.prose}
+                                    // Sanitized by renderMarkdown.
+                                    dangerouslySetInnerHTML={{
+                                        __html: shownHtml,
+                                    }}
+                                />
+                            ))}
+                    </div>
                 </div>
             </div>
         </>
