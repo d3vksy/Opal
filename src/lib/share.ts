@@ -19,7 +19,15 @@ export function isNotePublic(
     nodes: ReadonlyMap<string, ShareNode>,
     publicPagesEnabled: boolean,
 ): boolean {
-    if (!publicPagesEnabled) return false;
+    const node = deciding(id, nodes);
+    return publicPagesEnabled && node !== null && !node.shareExcluded;
+}
+
+// The nearest note, from `id` up, that is excluded or a share root.
+function deciding<T extends ShareNode>(
+    id: string,
+    nodes: ReadonlyMap<string, T>,
+): T | null {
     const seen = new Set<string>();
     for (
         let node = nodes.get(id);
@@ -27,8 +35,33 @@ export function isNotePublic(
         node = node.parentId === null ? undefined : nodes.get(node.parentId)
     ) {
         seen.add(node.id);
-        if (node.shareExcluded) return false;
-        if (node.isShareRoot) return true;
+        if (node.shareExcluded || node.isShareRoot) return node;
     }
-    return false;
+    return null;
+}
+
+/**
+ * How moving `id` under `newParentId` changes whether it is public (D01):
+ * null when it doesn't, else whether it gets published and the note that
+ * decides it (the share root it joins or leaves, or the excluded note it
+ * moves into).
+ */
+export function shareChangeOnMove<T extends ShareNode>(
+    id: string,
+    newParentId: string | null,
+    nodes: ReadonlyMap<string, T>,
+    publicPagesEnabled: boolean,
+): { publish: boolean; because: T | null } | null {
+    const note = nodes.get(id);
+    if (!note) return null;
+    const moved = new Map(nodes).set(id, { ...note, parentId: newParentId });
+    const before = isNotePublic(id, nodes, publicPagesEnabled);
+    const after = isNotePublic(id, moved, publicPagesEnabled);
+    if (before === after) return null;
+    // Publishing: the root it joins. Unpublishing: the excluded note it
+    // moves into, or else the root it leaves.
+    const because = after
+        ? deciding(id, moved)
+        : (deciding(id, moved) ?? deciding(id, nodes));
+    return { publish: after, because };
 }

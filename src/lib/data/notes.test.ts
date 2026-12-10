@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createNote, getNote, getNoteTree, updateNote } from "./notes";
+import {
+    createNote,
+    deleteNote,
+    getNote,
+    getNoteTree,
+    moveNote,
+    setPinned,
+    updateNote,
+} from "./notes";
 
 function memoryStorage() {
     const items = new Map<string, string>();
@@ -59,6 +67,12 @@ describe("notes data layer (mock store)", () => {
         ]);
     });
 
+    it("won't create a note inside a missing parent", async () => {
+        expect(
+            await settle(createNote({ title: "Lost", parentId: "gone" })),
+        ).toEqual({ ok: false, code: "not_found" });
+    });
+
     it("reports a missing note as not_found", async () => {
         expect(await settle(getNote("nope"))).toEqual({
             ok: false,
@@ -78,6 +92,80 @@ describe("notes data layer (mock store)", () => {
             ok: false,
             code: "unavailable",
         });
+    });
+});
+
+describe("tree changes (mock store)", () => {
+    // parent > child > grandchild, plus a separate root `other`.
+    async function family() {
+        const make = async (title: string, parentId: string | null = null) => {
+            const result = await settle(createNote({ title, parentId }));
+            if (!result.ok) throw new Error("create failed");
+            return result.data.id;
+        };
+        const parent = await make("Parent");
+        const child = await make("Child", parent);
+        const grandchild = await make("Grandchild", child);
+        const other = await make("Other");
+        return { parent, child, grandchild, other };
+    }
+
+    it("moves a note with everything inside it", async () => {
+        const { parent, child, grandchild, other } = await family();
+        const moved = await settle(
+            moveNote({ id: child, parentId: other, sortKey: "n" }),
+        );
+        expect(moved.ok && moved.data.parentId).toBe(other);
+        const note = await settle(getNote(grandchild));
+        expect(note.ok && note.data.parentId).toBe(child);
+        const left = await settle(getNoteTree());
+        expect(
+            left.ok && left.data.filter((n) => n.parentId === parent),
+        ).toEqual([]);
+    });
+
+    it("refuses to move a note inside itself", async () => {
+        const { parent, grandchild } = await family();
+        for (const target of [parent, grandchild]) {
+            expect(
+                await settle(
+                    moveNote({ id: parent, parentId: target, sortKey: "n" }),
+                ),
+            ).toEqual({ ok: false, code: "cycle" });
+        }
+    });
+
+    it("reports a missing note or parent as not_found", async () => {
+        const { parent } = await family();
+        const missing = { ok: false, code: "not_found" };
+        expect(
+            await settle(moveNote({ id: "x", parentId: null, sortKey: "n" })),
+        ).toEqual(missing);
+        expect(
+            await settle(moveNote({ id: parent, parentId: "x", sortKey: "n" })),
+        ).toEqual(missing);
+        expect(await settle(deleteNote({ id: "x" }))).toEqual(missing);
+    });
+
+    it("deletes a note with everything inside it", async () => {
+        const { parent, child, grandchild, other } = await family();
+        const result = await settle(deleteNote({ id: parent }));
+        expect(result.ok && [...result.data.deletedIds].sort()).toEqual(
+            [parent, child, grandchild].sort(),
+        );
+        const tree = await settle(getNoteTree());
+        expect(tree.ok && tree.data.map((n) => n.id)).toEqual([other]);
+    });
+
+    it("pins and unpins a note, keeping when it was pinned", async () => {
+        const { child } = await family();
+        const pinned = await settle(setPinned({ id: child, pinned: true }));
+        if (!pinned.ok) throw new Error("pin failed");
+        expect(pinned.data.pinnedAt).not.toBeNull();
+        const again = await settle(setPinned({ id: child, pinned: true }));
+        expect(again.ok && again.data.pinnedAt).toBe(pinned.data.pinnedAt);
+        const unpinned = await settle(setPinned({ id: child, pinned: false }));
+        expect(unpinned.ok && unpinned.data.pinnedAt).toBeNull();
     });
 });
 
@@ -117,7 +205,7 @@ describe("mock dev switches", () => {
         expect(saved.ok && saved.data.title).toBe("Saved");
     });
 
-    it("reads notes stored before share flags existed as private", async () => {
+    it("reads notes stored before S08/S09 as private, pinned when they were", async () => {
         window.localStorage.setItem(
             "opal:mock-notes",
             JSON.stringify([
@@ -127,7 +215,7 @@ describe("mock dev switches", () => {
                     title: "Old",
                     content: "",
                     sortKey: "n",
-                    pinned: false,
+                    pinned: true,
                     updatedAt: "2026-12-09T00:00:00.000Z",
                 },
             ]),
@@ -135,7 +223,11 @@ describe("mock dev switches", () => {
         const notes = await loadWith("");
         const note = await settle(notes.getNote("old"));
         expect(
-            note.ok && [note.data.isShareRoot, note.data.shareExcluded],
-        ).toEqual([false, false]);
+            note.ok && [
+                note.data.isShareRoot,
+                note.data.shareExcluded,
+                note.data.pinnedAt,
+            ],
+        ).toEqual([false, false, "2026-12-09T00:00:00.000Z"]);
     });
 });

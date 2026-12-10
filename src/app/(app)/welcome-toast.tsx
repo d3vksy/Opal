@@ -27,7 +27,7 @@ export function WelcomeToast() {
     return (
         <div role="status">
             {visible && (
-                <div className="fixed bottom-6 left-[calc(50%+130px)] z-50 -translate-x-1/2 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow)">
+                <div className="fixed bottom-6 left-[calc(50%+146px)] z-50 -translate-x-1/2 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow)">
                     You’re all set. Welcome to Opal!
                 </div>
             )}

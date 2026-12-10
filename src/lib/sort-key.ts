@@ -20,3 +20,35 @@ export function keyBefore(next: string | null): string {
             : `${prefix}0${FIRST_KEY}`;
     }
 }
+
+/**
+ * A key that sorts between `prev` and `next` (either may be null for "no
+ * neighbour on that side"). Used to place a moved note among its siblings.
+ */
+export function keyBetween(prev: string | null, next: string | null): string {
+    if (prev === null) return keyBefore(next);
+    for (const key of next === null ? [prev] : [prev, next]) {
+        if (!VALID_KEY.test(key)) throw new Error(`Invalid sort key: ${key}`);
+    }
+    if (next !== null && prev >= next) {
+        throw new Error(`Sort keys out of order: ${prev} >= ${next}`);
+    }
+    return midpoint(prev, next);
+}
+
+// The shortest key strictly between `a` and `b` (b null = no upper bound),
+// treating a missing digit of `a` as 0. Never ends in "0".
+function midpoint(a: string, b: string | null): string {
+    if (b !== null) {
+        let n = 0;
+        while ((a[n] ?? "0") === b[n]) n += 1;
+        if (n > 0) return b.slice(0, n) + midpoint(a.slice(n), b.slice(n));
+    }
+    const low = a ? DIGITS.indexOf(a[0]) : 0;
+    const high = b === null ? DIGITS.length : DIGITS.indexOf(b[0]);
+    if (high - low > 1) return DIGITS[Math.floor((low + high) / 2)];
+    // Adjacent digits: b's first digit alone fits if b goes on after it,
+    // otherwise keep a's digit and go one level deeper.
+    if (b !== null && b.length > 1) return b[0];
+    return DIGITS[low] + midpoint(a.slice(1), null);
+}

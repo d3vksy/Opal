@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isNotePublic, type ShareNode } from "./share";
+import { isNotePublic, shareChangeOnMove, type ShareNode } from "./share";
 
 function tree(
     ...rows: [string, string | null, ("root" | "excluded")?][]
@@ -74,5 +74,39 @@ describe("isNotePublic", () => {
     it("stops on a parent cycle", () => {
         const cycle = tree(["a", "b"], ["b", "a"]);
         expect(isNotePublic("a", cycle, true)).toBe(false);
+    });
+});
+
+describe("shareChangeOnMove", () => {
+    it("is null when the move keeps the note as public or private as it was", () => {
+        expect(shareChangeOnMove("roadmap", "opal", notes, true)).toBeNull();
+        expect(shareChangeOnMove("projects", null, notes, true)).toBeNull();
+        expect(
+            shareChangeOnMove("outline", "projects", notes, true),
+        ).toBeNull();
+    });
+
+    it("names the share root a note leaves", () => {
+        const change = shareChangeOnMove("roadmap", "projects", notes, true);
+        expect(change?.publish).toBe(false);
+        expect(change?.because?.id).toBe("opal");
+    });
+
+    it("names the excluded note a public note moves into", () => {
+        const change = shareChangeOnMove("roadmap", "drafts", notes, true);
+        expect(change?.publish).toBe(false);
+        expect(change?.because?.id).toBe("drafts");
+    });
+
+    it("names the share root a private note joins", () => {
+        const change = shareChangeOnMove("outline", "opal", notes, true);
+        expect(change?.publish).toBe(true);
+        expect(change?.because?.id).toBe("opal");
+    });
+
+    it("never asks while public pages are off", () => {
+        expect(
+            shareChangeOnMove("roadmap", "projects", notes, false),
+        ).toBeNull();
     });
 });

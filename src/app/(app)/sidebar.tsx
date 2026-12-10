@@ -1,23 +1,15 @@
 "use client";
 
-import {
-    EyeOff,
-    FileText,
-    FolderOpen,
-    Globe,
-    Plus,
-    Search,
-    Settings,
-} from "lucide-react";
+import { FileText, Plus, Search, Settings } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import type { CurrentUser } from "@/lib/data/account";
 import type { NoteTreeItem } from "@/lib/data/notes";
+import { resolveFocus } from "@/lib/tree";
 
-import { noteIdFromPath } from "./note-path";
+import { FocusBar, NoteTree, ShareMark } from "./note-tree";
 import { useNotes } from "./notes-context";
 
 const focusRing =
@@ -26,108 +18,40 @@ const focusRing =
 const sectionLabel =
     "px-2 pt-3 pb-1 text-xs leading-[1.55] font-semibold text-(--muted-foreground)";
 
-function NoteRow({
-    note,
-    hasChildren,
-    current,
-}: {
-    note: NoteTreeItem;
-    hasChildren: boolean;
-    current: boolean;
-}) {
-    const Icon = hasChildren ? FolderOpen : FileText;
+function PinnedRow({ note }: { note: NoteTreeItem }) {
     return (
         <Link
-            href={`/notes/${note.id}`}
-            aria-current={current ? "page" : undefined}
-            className={`group flex h-8 items-center gap-1.5 rounded-lg px-2 whitespace-nowrap text-(--foreground) hover:bg-(--muted) aria-[current=page]:bg-(--selected) aria-[current=page]:font-semibold aria-[current=page]:text-(--selected-foreground) ${focusRing}`}
+            href={`/notes/${encodeURIComponent(note.id)}`}
+            className={`group flex h-8 items-center gap-1.5 rounded-lg px-2 whitespace-nowrap text-(--foreground) hover:bg-(--muted) ${focusRing}`}
         >
-            <Icon
+            <FileText
                 size={16}
-                className="flex-none text-(--muted-foreground) group-aria-[current=page]:text-(--selected-foreground)"
+                className="flex-none text-(--muted-foreground)"
             />
-            <span className="min-w-0 flex-1 truncate">{note.title}</span>
+            <span className="min-w-0 flex-1 truncate">
+                {note.title || "Untitled"}
+            </span>
             <ShareMark note={note} />
         </Link>
     );
 }
 
-// Q3: only where sharing is set, not on the notes that inherit it.
-function ShareMark({ note }: { note: NoteTreeItem }) {
-    const label = note.shareExcluded
-        ? "Hidden from public"
-        : note.isShareRoot
-          ? "Public"
-          : null;
-    if (label === null) return null;
-    const Icon = note.shareExcluded ? EyeOff : Globe;
-    return (
-        <span
-            role="img"
-            aria-label={label}
-            title={label}
-            className={`grid size-[18px] flex-none place-items-center group-aria-[current=page]:text-(--selected-foreground) ${note.shareExcluded ? "text-(--muted-foreground)" : "text-(--accent)"}`}
-        >
-            <Icon size={14} aria-hidden="true" />
-        </span>
-    );
-}
-
-function TreeLevel({
-    parentId,
-    notes,
-    currentId,
-}: {
-    parentId: string | null;
-    notes: NoteTreeItem[];
-    currentId: string | null;
-}) {
-    const level = notes.filter((n) => n.parentId === parentId);
-    return (
-        <ul
-            className={
-                parentId === null
-                    ? undefined
-                    : "ml-[13px] border-l border-(--border) pl-3.5"
-            }
-        >
-            {level.map((note) => {
-                const hasChildren = notes.some((n) => n.parentId === note.id);
-                return (
-                    <li key={note.id}>
-                        <NoteRow
-                            note={note}
-                            hasChildren={hasChildren}
-                            current={note.id === currentId}
-                        />
-                        {hasChildren && (
-                            <TreeLevel
-                                parentId={note.id}
-                                notes={notes}
-                                currentId={currentId}
-                            />
-                        )}
-                    </li>
-                );
-            })}
-        </ul>
-    );
-}
-
-function NoteTree({ notes }: { notes: NoteTreeItem[] }) {
-    // The current note comes from the URL, which also changes when a new
-    // note gets its id.
-    const pathname = usePathname();
-    const currentId = noteIdFromPath(pathname);
-    return <TreeLevel parentId={null} notes={notes} currentId={currentId} />;
-}
-
 export function Sidebar({ user }: { user: CurrentUser }) {
     const { tree, loadFailed, startNewNote } = useNotes();
-    const pinned = tree?.filter((n) => n.pinned) ?? [];
+    // O6 (provisional): oldest pin first.
+    const pinned = (tree ?? [])
+        .filter((n) => n.pinnedAt !== null)
+        .sort((a, b) => (a.pinnedAt! < b.pinnedAt! ? -1 : 1));
+    // Menus and dialogs render in here, inside the app shell's colours.
+    const [container, setContainer] = useState<HTMLElement | null>(null);
+    // The note the tree is focused on (S09 focus). In memory only, like
+    // the expanded notes (O19, provisional); a deleted note ends it.
+    const [focusId, setFocusId] = useState<string | null>(null);
+    const focus = tree === null ? null : resolveFocus(tree, focusId);
 
     return (
         <aside
+            ref={setContainer}
             aria-label="Notes"
             className="flex h-screen min-h-0 flex-col border-r border-(--border) bg-(--surface-side) px-3 pt-6 pb-3 text-sm"
         >
@@ -143,13 +67,13 @@ export function Sidebar({ user }: { user: CurrentUser }) {
             </label>
             <button
                 type="button"
-                onClick={startNewNote}
+                onClick={() => startNewNote()}
                 className={`flex h-[34px] flex-none cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left font-medium text-(--foreground) hover:bg-(--muted) ${focusRing}`}
             >
                 <Plus size={16} className="text-(--accent)" />
                 New note
             </button>
-            <div className="-mx-1 min-h-0 flex-1 overflow-auto px-1">
+            <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-auto px-1">
                 {pinned.length > 0 && (
                     <nav aria-labelledby="pinned-heading">
                         <h2 id="pinned-heading" className={sectionLabel}>
@@ -158,20 +82,32 @@ export function Sidebar({ user }: { user: CurrentUser }) {
                         <ul>
                             {pinned.map((note) => (
                                 <li key={note.id}>
-                                    <NoteRow
-                                        note={note}
-                                        hasChildren={false}
-                                        current={false}
-                                    />
+                                    <PinnedRow note={note} />
                                 </li>
                             ))}
                         </ul>
                     </nav>
                 )}
-                <nav aria-labelledby="all-notes-heading">
-                    <h2 id="all-notes-heading" className={sectionLabel}>
+                {/* Fills the rest, so the space below the tree takes drops. */}
+                <nav
+                    aria-labelledby="all-notes-heading"
+                    className="flex flex-1 flex-col"
+                >
+                    {/* Focused on a note, the path to it takes the heading's
+                        place; screen readers keep the heading. */}
+                    <h2
+                        id="all-notes-heading"
+                        className={focus === null ? sectionLabel : "sr-only"}
+                    >
                         All notes
                     </h2>
+                    {focus !== null && tree !== null && (
+                        <FocusBar
+                            notes={tree}
+                            focusId={focus}
+                            onFocusChange={setFocusId}
+                        />
+                    )}
                     {loadFailed ? (
                         <p className="mx-2 my-1 text-[13px] leading-normal text-(--destructive)">
                             Couldn’t load your notes. Reload to try again.
@@ -185,7 +121,12 @@ export function Sidebar({ user }: { user: CurrentUser }) {
                         // The tree loads after hydration, so the prerendered
                         // page never has it; the URL is read only then.
                         <Suspense fallback={null}>
-                            <NoteTree notes={tree} />
+                            <NoteTree
+                                notes={tree}
+                                container={container}
+                                focusNoteId={focus}
+                                onFocusChange={setFocusId}
+                            />
                         </Suspense>
                     )}
                 </nav>

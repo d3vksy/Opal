@@ -10,13 +10,15 @@ import {
 } from "@/mocks/notes";
 
 import { keyBefore } from "../sort-key";
+import { isWithin, subtreeIds } from "../tree";
 
 export type NoteTreeItem = {
     id: string;
     parentId: string | null;
     title: string;
     sortKey: string;
-    pinned: boolean;
+    /** When the note was pinned (the Pinned list runs oldest first), or null. */
+    pinnedAt: string | null;
     /** Publishes this note and the notes inside it (see lib/share.ts). */
     isShareRoot: boolean;
     /** Hides this note and the notes inside it from a published branch. */
@@ -25,7 +27,7 @@ export type NoteTreeItem = {
 
 export type Note = NoteTreeItem & { content: string; updatedAt: string };
 
-export type DataErrorCode = "not_found" | "unavailable";
+export type DataErrorCode = "not_found" | "cycle" | "unavailable";
 
 export type DataResult<T> =
     { ok: true; data: T } | { ok: false; code: DataErrorCode };
@@ -34,10 +36,19 @@ function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function toTreeItem(note: MockNote): NoteTreeItem {
-    const { id, parentId, title, sortKey, pinned } = note;
+/** The tree entry of a note (a note without its content). */
+export function toTreeItem(note: NoteTreeItem): NoteTreeItem {
+    const { id, parentId, title, sortKey, pinnedAt } = note;
     const { isShareRoot, shareExcluded } = note;
-    return { id, parentId, title, sortKey, pinned, isShareRoot, shareExcluded };
+    return {
+        id,
+        parentId,
+        title,
+        sortKey,
+        pinnedAt,
+        isShareRoot,
+        shareExcluded,
+    };
 }
 
 // Runs `operation` against the store right away (so a read issued after a
@@ -73,17 +84,26 @@ export function getNote(id: string): Promise<DataResult<Note>> {
     });
 }
 
-/** Creates a note as the first child of `parentId` (root when omitted). */
+/**
+ * Creates a note inside `parentId` (root when omitted): at `sortKey`, or
+ * first among its siblings when that is omitted.
+ */
 export function createNote({
     parentId = null,
     title,
     content = "",
+    sortKey,
 }: {
     parentId?: string | null;
     title: string;
     content?: string;
+    sortKey?: string;
 }): Promise<DataResult<Note>> {
     return withStore((notes) => {
+        // The parent may have been deleted while the draft was open.
+        if (parentId !== null && !notes.some((n) => n.id === parentId)) {
+            return notFound();
+        }
         const firstSibling = notes
             .filter((n) => n.parentId === parentId)
             .reduce<string | null>(
@@ -95,8 +115,8 @@ export function createNote({
             parentId,
             title,
             content,
-            sortKey: keyBefore(firstSibling),
-            pinned: false,
+            sortKey: sortKey ?? keyBefore(firstSibling),
+            pinnedAt: null,
             isShareRoot: false,
             shareExcluded: false,
             updatedAt: new Date().toISOString(),
@@ -124,6 +144,67 @@ export function updateNote({
         note.updatedAt = new Date().toISOString();
         writeMockNotes(notes);
         return { ok: true, data: { ...note } };
+    });
+}
+
+/**
+ * Moves a note (and everything inside it) under `parentId` (null = top
+ * level) at `sortKey`. A note can't go inside itself ("cycle").
+ */
+export function moveNote({
+    id,
+    parentId,
+    sortKey,
+}: {
+    id: string;
+    parentId: string | null;
+    sortKey: string;
+}): Promise<DataResult<NoteTreeItem>> {
+    return withStore((notes) => {
+        const note = notes.find((n) => n.id === id);
+        if (!note) return notFound();
+        if (parentId !== null) {
+            const byId = new Map(notes.map((n) => [n.id, n]));
+            if (!byId.has(parentId)) return notFound();
+            if (isWithin(byId, parentId, id))
+                return { ok: false, code: "cycle" };
+        }
+        note.parentId = parentId;
+        note.sortKey = sortKey;
+        writeMockNotes(notes);
+        return { ok: true, data: toTreeItem(note) };
+    });
+}
+
+/** Deletes a note and every note inside it, for good (Q4: no trash). */
+export function deleteNote({
+    id,
+}: {
+    id: string;
+}): Promise<DataResult<{ deletedIds: string[] }>> {
+    return withStore((notes) => {
+        if (!notes.some((n) => n.id === id)) return notFound();
+        const deleted = new Set(subtreeIds(notes, id));
+        writeMockNotes(notes.filter((n) => !deleted.has(n.id)));
+        return { ok: true, data: { deletedIds: [...deleted] } };
+    });
+}
+
+export function setPinned({
+    id,
+    pinned,
+}: {
+    id: string;
+    pinned: boolean;
+}): Promise<DataResult<NoteTreeItem>> {
+    return withStore((notes) => {
+        const note = notes.find((n) => n.id === id);
+        if (!note) return notFound();
+        if (pinned !== (note.pinnedAt !== null)) {
+            note.pinnedAt = pinned ? new Date().toISOString() : null;
+            writeMockNotes(notes);
+        }
+        return { ok: true, data: toTreeItem(note) };
     });
 }
 

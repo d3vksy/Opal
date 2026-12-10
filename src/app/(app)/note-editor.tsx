@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 
 import {
     createNote,
+    toTreeItem,
     updateNote,
     type Note,
     type NoteTreeItem,
@@ -36,29 +37,26 @@ const RETRY_DELAYS_MS = [2000, 5000, 10000, 30000];
 const focusRing =
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
 
-function toTreeItem(note: Note): NoteTreeItem {
-    const { id, parentId, title, sortKey, pinned } = note;
-    const { isShareRoot, shareExcluded } = note;
-    return { id, parentId, title, sortKey, pinned, isShareRoot, shareExcluded };
-}
-
 /**
  * Title and Markdown body of one note, with autosave (S08). `note` is null
- * for a new note (S07): the first input creates it and reports the id
- * through `onCreated` while this editor stays mounted (S07-D). `restored`
+ * for a new note (S07): the first input creates it inside `parentId` and
+ * reports the id through `onCreated` while this editor stays mounted
+ * (S07-D). `restored`
  * is a copy kept after a failed save, shown instead of `note` until it
  * saves (S08-E1).
  */
 export function NoteEditor({
     note,
     restored = null,
+    parentId = null,
     onCreated,
 }: {
     note: Note | null;
     restored?: UnsavedNote | null;
+    parentId?: string | null;
     onCreated?: (id: string) => void;
 }) {
-    const { upsertTreeItem } = useNotes();
+    const { upsertTreeItem, takeRenames, wasDeleted } = useNotes();
     const stored: Draft = {
         title: note?.title ?? "",
         content: note?.content ?? "",
@@ -178,7 +176,7 @@ export function NoteEditor({
             latestRef.current.title = draft.title;
             setTitle(draft.title);
         }
-        const result = await createNote(draft);
+        const result = await createNote({ ...draft, parentId });
         creatingRef.current = false;
         if (!result.ok) {
             saveFailed();
@@ -211,7 +209,25 @@ export function NoteEditor({
             return;
         }
         const draft = { ...latestRef.current };
-        const result = await updateNote({ id, ...draft });
+        // Only what changed here, so a rename from the sidebar (applied
+        // through this editor) or elsewhere isn't written back over.
+        const saved = savedRef.current;
+        const result = await updateNote({
+            id,
+            title: draft.title !== saved.title ? draft.title : undefined,
+            content:
+                draft.content !== saved.content ? draft.content : undefined,
+        });
+        if (!result.ok && wasDeleted(id)) {
+            // Deleted from the sidebar (maybe with its parent): nothing to
+            // save or keep any more. A note gone some other way fails like
+            // any save, so the typing is kept.
+            savedRef.current = { ...latestRef.current };
+            failedRef.current = false;
+            cancelRetry();
+            clearUnsaved(id);
+            return;
+        }
         if (!result.ok) {
             saveFailed();
             return;
@@ -258,6 +274,16 @@ export function NoteEditor({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
     }, []);
+
+    // A rename from the sidebar shows here and saves like typing the title.
+    useEffect(() => {
+        if (noteId === null) return;
+        return takeRenames(noteId, (newTitle) => {
+            setTitle(newTitle);
+            edit({ title: newTitle });
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- edit reads refs
+    }, [noteId]);
 
     // Hold-to-peek. The body editor is hidden while peeking and loses focus,
     // so keys are caught on the window: release, another key (whose typing
@@ -356,7 +382,7 @@ export function NoteEditor({
                             </ModeButton>
                         </div>
                         <ShareButton id={noteId} />
-                        {/* The note menu (S09) is not built yet. */}
+                        {/* The header's note menu is not built yet. */}
                         <button
                             type="button"
                             aria-label="More actions"

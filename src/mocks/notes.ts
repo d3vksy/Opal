@@ -15,7 +15,8 @@ export type MockNote = {
     title: string;
     content: string;
     sortKey: string;
-    pinned: boolean;
+    /** When the note was pinned, or null when it isn't. */
+    pinnedAt: string | null;
     /** Publishes this note and the notes inside it (spec 5.1). */
     isShareRoot: boolean;
     /** Hides this note and the notes inside it from a published branch. */
@@ -83,7 +84,7 @@ const seedNotes: MockNote[] = [
     title: title as string,
     content: content as string,
     sortKey: sortKey as string,
-    pinned: id === "reading",
+    pinnedAt: id === "reading" ? SEED_TIME : null,
     isShareRoot: id === "opal" || id === "pg",
     shareExcluded: id === "drafts",
     updatedAt: SEED_TIME,
@@ -117,14 +118,21 @@ export function mockSaveFails(): boolean {
     }
 }
 
+type StoredNote = Omit<MockNote, "pinnedAt"> & {
+    pinnedAt?: string | null;
+    pinned?: boolean;
+};
+
 /** Reads every stored note. Throws if storage is unavailable. */
 export function readMockNotes(): MockNote[] {
     applyDevToggle();
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    const notes = raw ? (JSON.parse(raw) as MockNote[]) : [];
-    // Notes stored before sharing existed (S07) have no share flags.
-    return notes.map((note) => ({
+    const notes = raw ? (JSON.parse(raw) as StoredNote[]) : [];
+    // Notes stored before sharing existed (S07) have no share flags, and
+    // before S09 pinning was a flag without a time.
+    return notes.map(({ pinned, ...note }) => ({
         ...note,
+        pinnedAt: note.pinnedAt ?? (pinned ? note.updatedAt : null),
         isShareRoot: note.isShareRoot ?? false,
         shareExcluded: note.shareExcluded ?? false,
     }));
