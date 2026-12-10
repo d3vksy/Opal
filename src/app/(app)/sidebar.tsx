@@ -124,7 +124,7 @@ function NoteTree({ notes }: { notes: NoteTreeItem[] }) {
 
 export function Sidebar({ user }: { user: CurrentUser }) {
     const { tree, loadFailed, startNewNote } = useNotes();
-    const pinned = tree?.filter((n) => n.pinned) ?? [];
+    const pinned = tree?.filter((n) => n.pinnedAt !== null) ?? [];
 
     return (
         <aside

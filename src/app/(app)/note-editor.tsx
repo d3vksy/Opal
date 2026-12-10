@@ -37,9 +37,17 @@ const focusRing =
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
 
 function toTreeItem(note: Note): NoteTreeItem {
-    const { id, parentId, title, sortKey, pinned } = note;
+    const { id, parentId, title, sortKey, pinnedAt } = note;
     const { isShareRoot, shareExcluded } = note;
-    return { id, parentId, title, sortKey, pinned, isShareRoot, shareExcluded };
+    return {
+        id,
+        parentId,
+        title,
+        sortKey,
+        pinnedAt,
+        isShareRoot,
+        shareExcluded,
+    };
 }
 
 /**
