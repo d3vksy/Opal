@@ -1,0 +1,141 @@
+/* Rendered Markdown: the note preview (S08-P) and later the public page
+   (S01). Reading size 17/1.8, H2 20 (tokens). */
+.prose {
+    font-size: 17px;
+    line-height: 1.8;
+    overflow-wrap: break-word;
+}
+
+.prose > :first-child {
+    margin-top: 0;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose table {
+    margin: 0 0 18px;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+    margin: 28px 0 8px;
+    font-weight: 700;
+}
+
+.prose h1 {
+    font-size: 24px;
+}
+
+.prose h2 {
+    font-size: 20px;
+}
+
+.prose h3,
+.prose h4 {
+    font-size: 17px;
+}
+
+.prose a {
+    color: var(--accent);
+    text-underline-offset: 3px;
+}
+
+.prose ul,
+.prose ol {
+    padding-left: 24px;
+}
+
+.prose ul {
+    list-style: disc;
+}
+
+.prose ol {
+    list-style: decimal;
+}
+
+.prose li::marker {
+    color: var(--foreground);
+}
+
+/* GFM task list: custom boxes like the mockup's. */
+.prose ul:global(.contains-task-list) {
+    padding-left: 4px;
+    list-style: none;
+}
+
+.prose li:global(.task-list-item) {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+}
+
+.prose li:global(.task-list-item) input {
+    flex: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    border: 1.5px solid var(--input);
+    border-radius: 4px;
+    transform: translateY(2px);
+}
+
+.prose li:global(.task-list-item) input:checked {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.prose blockquote {
+    padding-left: 14px;
+    border-left: 3px solid var(--border);
+    color: var(--muted-foreground);
+}
+
+.prose code {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+}
+
+.prose pre {
+    overflow-x: auto;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--muted);
+    line-height: 1.6;
+}
+
+.prose pre code {
+    padding: 0;
+    background: none;
+}
+
+.prose table {
+    border-collapse: collapse;
+    font-size: 15px;
+}
+
+.prose th,
+.prose td {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    text-align: left;
+}
+
+.prose hr {
+    margin: 24px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+.prose img {
+    max-width: 100%;
+    border-radius: 8px;
+}

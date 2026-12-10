@@ -15,6 +15,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("window", {
         localStorage: memoryStorage(),
+        sessionStorage: memoryStorage(),
         location: { search: "" },
     });
 });
@@ -77,5 +78,64 @@ describe("notes data layer (mock store)", () => {
             ok: false,
             code: "unavailable",
         });
+    });
+});
+
+describe("mock dev switches", () => {
+    // The ?mock= switches are read once per page load (module instance).
+    async function loadWith(search: string) {
+        vi.resetModules();
+        window.location.search = search;
+        return import("./notes");
+    }
+
+    it("seeds the mockup tree with its shared branches", async () => {
+        const notes = await loadWith("?mock=seed");
+        const tree = await settle(notes.getNoteTree());
+        if (!tree.ok) throw new Error("load failed");
+        const flags = (id: string) => {
+            const item = tree.data.find((n) => n.id === id);
+            return [item?.isShareRoot, item?.shareExcluded];
+        };
+        expect(flags("opal")).toEqual([true, false]);
+        expect(flags("drafts")).toEqual([false, true]);
+        expect(flags("roadmap")).toEqual([false, false]);
+    });
+
+    it("fails saves while savefail is on, and saves again after saveok", async () => {
+        let notes = await loadWith("?mock=empty,savefail");
+        const created = await settle(notes.createNote({ title: "Kept" }));
+        if (!created.ok) throw new Error("create failed");
+        const { id } = created.data;
+        expect(await settle(notes.updateNote({ id, title: "Lost" }))).toEqual({
+            ok: false,
+            code: "unavailable",
+        });
+
+        notes = await loadWith("?mock=saveok");
+        const saved = await settle(notes.updateNote({ id, title: "Saved" }));
+        expect(saved.ok && saved.data.title).toBe("Saved");
+    });
+
+    it("reads notes stored before share flags existed as private", async () => {
+        window.localStorage.setItem(
+            "opal:mock-notes",
+            JSON.stringify([
+                {
+                    id: "old",
+                    parentId: null,
+                    title: "Old",
+                    content: "",
+                    sortKey: "n",
+                    pinned: false,
+                    updatedAt: "2026-12-09T00:00:00.000Z",
+                },
+            ]),
+        );
+        const notes = await loadWith("");
+        const note = await settle(notes.getNote("old"));
+        expect(
+            note.ok && [note.data.isShareRoot, note.data.shareExcluded],
+        ).toEqual([false, false]);
     });
 });

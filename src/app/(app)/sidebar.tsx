@@ -1,6 +1,14 @@
 "use client";
 
-import { FileText, FolderOpen, Plus, Search, Settings } from "lucide-react";
+import {
+    EyeOff,
+    FileText,
+    FolderOpen,
+    Globe,
+    Plus,
+    Search,
+    Settings,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -39,7 +47,29 @@ function NoteRow({
                 className="flex-none text-(--muted-foreground) group-aria-[current=page]:text-(--selected-foreground)"
             />
             <span className="min-w-0 flex-1 truncate">{note.title}</span>
+            <ShareMark note={note} />
         </Link>
+    );
+}
+
+// Q3: only where sharing is set, not on the notes that inherit it.
+function ShareMark({ note }: { note: NoteTreeItem }) {
+    const label = note.shareExcluded
+        ? "Hidden from public"
+        : note.isShareRoot
+          ? "Public"
+          : null;
+    if (label === null) return null;
+    const Icon = note.shareExcluded ? EyeOff : Globe;
+    return (
+        <span
+            role="img"
+            aria-label={label}
+            title={label}
+            className={`grid size-[18px] flex-none place-items-center group-aria-[current=page]:text-(--selected-foreground) ${note.shareExcluded ? "text-(--muted-foreground)" : "text-(--accent)"}`}
+        >
+            <Icon size={14} aria-hidden="true" />
+        </span>
     );
 }
 
@@ -86,7 +116,7 @@ function TreeLevel({
 
 function NoteTree({ notes }: { notes: NoteTreeItem[] }) {
     // The current note comes from the URL, which also changes when a new
-    // note gets its id (history.replaceState).
+    // note gets its id.
     const pathname = usePathname();
     const currentId = noteIdFromPath(pathname);
     return <TreeLevel parentId={null} notes={notes} currentId={currentId} />;

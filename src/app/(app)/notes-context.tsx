@@ -14,6 +14,8 @@ type NotesContextValue = {
     /** Changes on every "New note", so /notes starts a fresh draft. */
     draftKey: number;
     startNewNote: () => void;
+    /** The owner's "Public pages on" setting (spec 5.1). */
+    publicPagesEnabled: boolean;
 };
 
 const NotesContext = createContext<NotesContextValue | null>(null);
@@ -28,7 +30,13 @@ function bySortKey(a: NoteTreeItem, b: NoteTreeItem) {
     return a.sortKey < b.sortKey ? -1 : 1;
 }
 
-export function NotesProvider({ children }: { children: React.ReactNode }) {
+export function NotesProvider({
+    publicPagesEnabled,
+    children,
+}: {
+    publicPagesEnabled: boolean;
+    children: React.ReactNode;
+}) {
     const router = useRouter();
     const [tree, setTree] = useState<NoteTreeItem[] | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -77,7 +85,14 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
 
     return (
         <NotesContext
-            value={{ tree, loadFailed, upsertTreeItem, draftKey, startNewNote }}
+            value={{
+                tree,
+                loadFailed,
+                upsertTreeItem,
+                draftKey,
+                startNewNote,
+                publicPagesEnabled,
+            }}
         >
             {children}
         </NotesContext>

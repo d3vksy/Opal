@@ -20,7 +20,7 @@ export default async function AppLayout({
         <div
             className={`${styles.root} grid h-screen grid-cols-[260px_minmax(0,1fr)] overflow-hidden bg-(--background) leading-[1.55] text-(--foreground)`}
         >
-            <NotesProvider>
+            <NotesProvider publicPagesEnabled={user.publicPagesEnabled}>
                 <Sidebar user={user} />
                 <main className="relative flex min-h-0 flex-col bg-(--surface-main)">
                     {/* Reads the URL, so it renders after prerendering. */}

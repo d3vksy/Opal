@@ -13,6 +13,7 @@
     --accent: #0e7c74;
     --ring: #0e7c74;
     --destructive: #b42318;
+    --destructive-bg: #fdf1ef;
     --surface-main: #ffffff;
     --surface-side: #f7f7f5;
     --selected: #e3f2ef;
@@ -34,6 +35,7 @@
         --accent: #7ed9cb;
         --ring: #7ed9cb;
         --destructive: #ff8a7a;
+        --destructive-bg: #2a1a17;
         --surface-main: #161514;
         --surface-side: #161514;
         --selected: #1d2e2b;
