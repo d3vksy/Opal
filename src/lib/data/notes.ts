@@ -16,6 +16,10 @@ export type NoteTreeItem = {
     title: string;
     sortKey: string;
     pinned: boolean;
+    /** Publishes this note and the notes inside it (see lib/share.ts). */
+    isShareRoot: boolean;
+    /** Hides this note and the notes inside it from a published branch. */
+    shareExcluded: boolean;
 };
 
 export type Note = NoteTreeItem & { content: string; updatedAt: string };
@@ -29,8 +33,10 @@ function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function toTreeItem({ id, parentId, title, sortKey, pinned }: MockNote) {
-    return { id, parentId, title, sortKey, pinned };
+function toTreeItem(note: MockNote): NoteTreeItem {
+    const { id, parentId, title, sortKey, pinned } = note;
+    const { isShareRoot, shareExcluded } = note;
+    return { id, parentId, title, sortKey, pinned, isShareRoot, shareExcluded };
 }
 
 // Runs `operation` against the store right away (so a read issued after a
@@ -90,6 +96,8 @@ export function createNote({
             content,
             sortKey: keyBefore(firstSibling),
             pinned: false,
+            isShareRoot: false,
+            shareExcluded: false,
             updatedAt: new Date().toISOString(),
         };
         writeMockNotes([...notes, note]);

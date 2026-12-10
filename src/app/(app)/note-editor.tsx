@@ -19,8 +19,10 @@ type Draft = { title: string; content: string };
 
 const AUTOSAVE_DELAY_MS = 1000;
 
-function toTreeItem({ id, parentId, title, sortKey, pinned }: Note) {
-    return { id, parentId, title, sortKey, pinned } satisfies NoteTreeItem;
+function toTreeItem(note: Note): NoteTreeItem {
+    const { id, parentId, title, sortKey, pinned } = note;
+    const { isShareRoot, shareExcluded } = note;
+    return { id, parentId, title, sortKey, pinned, isShareRoot, shareExcluded };
 }
 
 /**

@@ -13,6 +13,8 @@ export type CurrentUser = {
     githubLogin: string;
     /** GitHub profile picture; null when there is none. */
     avatarUrl: string | null;
+    /** Off: every public page returns 404 (sharing settings are kept). */
+    publicPagesEnabled: boolean;
 };
 
 function delay(ms: number) {

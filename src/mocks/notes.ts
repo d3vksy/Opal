@@ -5,6 +5,7 @@
 // Dev toggles, read once per page load from the URL:
 //   ?mock=seed   replace the stored notes with the mockup's sample tree
 //   ?mock=empty  delete every stored note (back to the S07 first-run state)
+// Several can be combined, e.g. ?mock=seed
 
 export type MockNote = {
     id: string;
@@ -13,6 +14,10 @@ export type MockNote = {
     content: string;
     sortKey: string;
     pinned: boolean;
+    /** Publishes this note and the notes inside it (spec 5.1). */
+    isShareRoot: boolean;
+    /** Hides this note and the notes inside it from a published branch. */
+    shareExcluded: boolean;
     updatedAt: string;
 };
 
@@ -23,7 +28,8 @@ export const mockNotesLatencyMs = 300;
 
 const SEED_TIME = "2026-12-08T02:49:00.000Z";
 
-// The populated tree from the main-app mockup (app.html, object N).
+// The populated tree from the main-app mockup (app.html, object N): Opal
+// and Postgres are shared, Drafts is hidden from Opal's public pages.
 const seedNotes: MockNote[] = [
     ["projects", null, "Projects", "", "c"],
     [
@@ -75,6 +81,8 @@ const seedNotes: MockNote[] = [
     content: content as string,
     sortKey: sortKey as string,
     pinned: id === "reading",
+    isShareRoot: id === "opal" || id === "pg",
+    shareExcluded: id === "drafts",
     updatedAt: SEED_TIME,
 }));
 
@@ -83,16 +91,24 @@ let toggleApplied = false;
 function applyDevToggle() {
     if (toggleApplied) return;
     toggleApplied = true;
-    const mode = new URLSearchParams(window.location.search).get("mock");
-    if (mode === "seed") writeMockNotes(seedNotes);
-    if (mode === "empty") writeMockNotes([]);
+    const modes = (
+        new URLSearchParams(window.location.search).get("mock") ?? ""
+    ).split(",");
+    if (modes.includes("seed")) writeMockNotes(seedNotes);
+    if (modes.includes("empty")) writeMockNotes([]);
 }
 
 /** Reads every stored note. Throws if storage is unavailable. */
 export function readMockNotes(): MockNote[] {
     applyDevToggle();
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as MockNote[]) : [];
+    const notes = raw ? (JSON.parse(raw) as MockNote[]) : [];
+    // Notes stored before sharing existed (S07) have no share flags.
+    return notes.map((note) => ({
+        ...note,
+        isShareRoot: note.isShareRoot ?? false,
+        shareExcluded: note.shareExcluded ?? false,
+    }));
 }
 
 /** Replaces every stored note. Throws if storage is unavailable or full. */
