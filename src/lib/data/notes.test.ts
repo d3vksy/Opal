@@ -531,6 +531,27 @@ describe("public pages (S01)", () => {
     });
 });
 
+describe("title search (S14)", () => {
+    it("finds notes by title with the titles above them", async () => {
+        vi.resetModules();
+        window.location.search = "?mock=seed";
+        const notes = await import("./notes");
+        await settle(
+            notes.createNote({ parentId: "study", title: "주간 회의록" }),
+        );
+        expect(await settle(notes.searchNotes({ query: "road" }))).toEqual({
+            ok: true,
+            data: [
+                { id: "roadmap", title: "Roadmap", path: ["Projects", "Opal"] },
+            ],
+        });
+        const hangul = await settle(notes.searchNotes({ query: "회의" }));
+        expect(hangul.ok && hangul.data.map((r) => r.path)).toEqual([
+            ["Study"],
+        ]);
+    });
+});
+
 describe("mock dev switches", () => {
     // The ?mock= switches are read once per page load (module instance).
     async function loadWith(search: string) {

@@ -56,7 +56,9 @@ export function NoteEditor({
     parentId?: string | null;
     onCreated?: (id: string) => void;
 }) {
-    const { upsertTreeItem, takeRenames, wasDeleted } = useNotes();
+    const { upsertTreeItem, takeRenames, takeEditorFocus, wasDeleted } =
+        useNotes();
+    const fieldsRef = useRef<HTMLDivElement>(null);
     const stored: Draft = {
         title: note?.title ?? "",
         content: note?.content ?? "",
@@ -285,6 +287,20 @@ export function NoteEditor({
         // eslint-disable-next-line react-hooks/exhaustive-deps -- edit reads refs
     }, [noteId]);
 
+    // Opened from search (S14): the keyboard focus goes to the body, or
+    // to the title while previewing.
+    useEffect(() => {
+        if (noteId === null) return;
+        return takeEditorFocus(noteId, () => {
+            const fields = fieldsRef.current;
+            const body = fields?.querySelector<HTMLElement>(".cm-content");
+            const target = body?.checkVisibility()
+                ? body
+                : fields?.querySelector("input");
+            target?.focus();
+        });
+    }, [noteId, takeEditorFocus]);
+
     // Hold-to-peek. The body editor is hidden while peeking and loses focus,
     // so keys are caught on the window: release, another key (whose typing
     // must reach the editor), or leaving the window or tab ends it. Focus
@@ -414,7 +430,7 @@ export function NoteEditor({
                         </div>
                     )}
                     {/* Title and body: where Option peeks at the preview. */}
-                    <div onKeyDown={onEditorKeyDown}>
+                    <div ref={fieldsRef} onKeyDown={onEditorKeyDown}>
                         <input
                             value={title}
                             onChange={(event) => {

@@ -29,6 +29,7 @@ import {
     shareState,
     type ShareState,
 } from "../share";
+import { searchTitles } from "../search";
 import { keyBefore } from "../sort-key";
 import { isWithin, subtreeIds } from "../tree";
 
@@ -105,6 +106,29 @@ export function getNoteTree(): Promise<DataResult<NoteTreeItem[]>> {
         data: notes
             .map(toTreeItem)
             .sort((a, b) => (a.sortKey < b.sortKey ? -1 : 1)),
+    }));
+}
+
+/** A title search hit (S14): the note and the titles above it, top first. */
+export type NoteSearchResult = { id: string; title: string; path: string[] };
+
+/**
+ * The notes whose titles match `query` (S14), best first, at most 50. The
+ * sidebar runs the same matching on the tree it has; the backend will
+ * answer this.
+ */
+export function searchNotes({
+    query,
+}: {
+    query: string;
+}): Promise<DataResult<NoteSearchResult[]>> {
+    return withStore((notes) => ({
+        ok: true,
+        data: searchTitles(notes, query).map(({ id, title, path }) => ({
+            id,
+            title,
+            path,
+        })),
     }));
 }
 
