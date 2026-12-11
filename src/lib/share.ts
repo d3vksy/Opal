@@ -146,60 +146,6 @@ export function shareCounts(
 }
 
 /**
- * A note's part of a public URL (O2–O4 are open, so this is provisional):
- * lower case, spaces become hyphens, anything but letters a–z, digits,
- * hyphens and Hangul is dropped, and repeated or outer hyphens go. An
- * empty result falls back to the first 8 characters of the note's id.
- * Two notes may get the same slug; that isn't handled yet.
- */
-export function slugify(title: string, id: string): string {
-    const slug = title
-        .toLowerCase()
-        .replace(/\s+/g, "-")
-        .replace(/[^a-z0-9\-ᄀ-ᇿ㄰-㆏가-힣]/g, "")
-        .replace(/-+/g, "-")
-        .replace(/^-|-$/g, "");
-    return slug || id.slice(0, 8);
-}
-
-type TitledShareNode = ShareNode & { title: string };
-
-/**
- * The slugs from a note's share root down to it, joined with "/" (the part
- * after `@username/`). A note outside any published branch gets the path
- * it would have once published.
- */
-export function slugPath(
-    id: string,
-    nodes: ReadonlyMap<string, TitledShareNode>,
-): string {
-    const state = shareState(id, nodes);
-    const rootId =
-        state.kind === "inh" || state.kind === "exc" ? state.root.id : id;
-    const slugs: string[] = [];
-    const seen = new Set<string>();
-    for (
-        let node = nodes.get(id);
-        node && !seen.has(node.id);
-        node = node.parentId === null ? undefined : nodes.get(node.parentId)
-    ) {
-        seen.add(node.id);
-        slugs.unshift(slugify(node.title, node.id));
-        if (node.id === rootId) break;
-    }
-    return slugs.join("/");
-}
-
-/** The public path of a note: `@username/` and its slug path. */
-export function publicPath(
-    id: string,
-    nodes: ReadonlyMap<string, TitledShareNode>,
-    username: string,
-): string {
-    return `@${username}/${slugPath(id, nodes)}`;
-}
-
-/**
  * The share roots inside `id` (with `id` itself when `withSelf`) that a
  * share at `id` would reach: publishing `id`, or showing it again, merges
  * them into that share. Roots inside a hidden note stay shares of their

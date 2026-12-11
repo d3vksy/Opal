@@ -4,6 +4,7 @@ import {
     mockLatencyMs,
     mockPublicPagesOff,
     mockSessionUser,
+    mockSignedOut,
     mockTakenUsernames,
 } from "@/mocks/account";
 
@@ -28,6 +29,14 @@ function delay(ms: number) {
  */
 export function publicPagesSwitchedOff(): boolean {
     return mockPublicPagesOff();
+}
+
+/**
+ * The GitHub login of whoever views the page, or null when signed out
+ * (client only for now: the ?mock=visitor switch).
+ */
+export function viewerLogin(): string | null {
+    return mockSignedOut() ? null : mockSessionUser.githubLogin;
 }
 
 export async function getCurrentUser(): Promise<CurrentUser> {
