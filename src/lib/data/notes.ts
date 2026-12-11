@@ -1,6 +1,7 @@
 // Notes data access. The signatures are the ones the real backend will
 // implement; for now they read and write the mock store in this browser
 // (frontend-first phase), so they must run on the client.
+import { mockPublicPagesOff, mockSessionUser } from "@/mocks/account";
 import {
     mockNotesLatencyMs,
     mockSaveFails,
@@ -12,19 +13,22 @@ import {
 } from "@/mocks/notes";
 
 import {
-    publicPath,
+    historyAfter,
+    nextShareSlug,
+    notePath,
+    publicPaths,
+    resolvePublicPath,
+    slugFits,
+    slugify,
+    uniqueSlug,
+} from "../public-path";
+import {
     shareCounts,
     shareRootsMergedByMove,
     shareRootsWithin,
     shareState,
-    slugPath,
     type ShareState,
 } from "../share";
-import {
-    addSlugHistory,
-    removeLatestSlugHistory,
-    type SlugHistoryEntry,
-} from "../slug-history";
 import { keyBefore } from "../sort-key";
 import { isWithin, subtreeIds } from "../tree";
 
@@ -39,6 +43,10 @@ export type NoteTreeItem = {
     isShareRoot: boolean;
     /** Hides this note and the notes inside it from a published branch. */
     shareExcluded: boolean;
+    /** Its public URL segment, unique among siblings (lib/public-path.ts). */
+    slug: string | null;
+    /** A share root's first URL segment, unique among share roots. */
+    shareSlug: string | null;
 };
 
 export type Note = NoteTreeItem & { content: string; updatedAt: string };
@@ -60,7 +68,7 @@ function delay(ms: number) {
 /** The tree entry of a note (a note without its content). */
 export function toTreeItem(note: NoteTreeItem): NoteTreeItem {
     const { id, parentId, title, sortKey, pinnedAt } = note;
-    const { isShareRoot, shareExcluded } = note;
+    const { isShareRoot, shareExcluded, slug, shareSlug } = note;
     return {
         id,
         parentId,
@@ -69,6 +77,8 @@ export function toTreeItem(note: NoteTreeItem): NoteTreeItem {
         pinnedAt,
         isShareRoot,
         shareExcluded,
+        slug,
+        shareSlug,
     };
 }
 
@@ -140,6 +150,8 @@ export function createNote({
             pinnedAt: null,
             isShareRoot: false,
             shareExcluded: false,
+            slug: uniqueSlug(slugify(title), siblingSlugs(notes, parentId)),
+            shareSlug: null,
             updatedAt: new Date().toISOString(),
         };
         writeMockNotes([...notes, note]);
@@ -160,10 +172,11 @@ export function updateNote({
         if (mockSaveFails()) throw new Error("Mock save failure");
         const note = notes.find((n) => n.id === id);
         if (!note) return notFound();
-        if (title !== undefined) note.title = title;
-        if (content !== undefined) note.content = content;
-        note.updatedAt = new Date().toISOString();
-        writeMockNotes(notes);
+        trackingPaths(notes, false, () => {
+            if (title !== undefined) rename(note, title, notes);
+            if (content !== undefined) note.content = content;
+            note.updatedAt = new Date().toISOString();
+        });
         return { ok: true, data: { ...note } };
     });
 }
@@ -200,12 +213,23 @@ export function moveNote({
         const released = restoreRootIds
             ? []
             : shareRootsMergedByMove(id, parentId, byId);
-        const record = releaseRoots(released, byId);
-        note.parentId = parentId;
-        note.sortKey = sortKey;
-        restoreRoots(restoreRootIds ?? [], byId);
-        writeMockNotes(notes);
-        record();
+        trackingPaths(notes, restoreRootIds !== undefined, () => {
+            setShareRoots(released, false, byId);
+            setShareRoots(restoreRootIds ?? [], true, byId);
+            // A reorder keeps the slug. A new parent: the title's slug when
+            // free there (so an undo gets the old one back), else the
+            // current one when free, else a numbered one.
+            if (parentId !== note.parentId) {
+                const taken = siblingSlugs(notes, parentId, id);
+                const base = slugify(note.title);
+                if (!taken.has(base)) note.slug = base;
+                else if (note.slug === null || taken.has(note.slug)) {
+                    note.slug = uniqueSlug(base, taken);
+                }
+            }
+            note.parentId = parentId;
+            note.sortKey = sortKey;
+        });
         return {
             ok: true,
             data: { note: toTreeItem(note), releasedRootIds: released },
@@ -219,39 +243,79 @@ export function moveNote({
  */
 export type ShareMerge = { note: NoteTreeItem; releasedRootIds: string[] };
 
-// The current public paths of notes, for the slug history.
-function pathsOf(
+// Runs `change` on the stored notes, saves them, and keeps the slug
+// history in step: a public note whose path changed leaves its old path,
+// so its links can redirect (S01). An undo takes back what it recorded.
+function trackingPaths(notes: MockNote[], undo: boolean, change: () => void) {
+    const byId = new Map(notes.map((n) => [n.id, n]));
+    const before = publicPaths(byId);
+    change();
+    writeMockNotes(notes);
+    const after = publicPaths(new Map(notes.map((n) => [n.id, n])));
+    const history = readMockSlugHistory();
+    const next = historyAfter(history, before, after, undo);
+    if (
+        next.length !== history.length ||
+        next.some((e, i) => e !== history[i])
+    ) {
+        writeMockSlugHistory(next);
+    }
+}
+
+function setShareRoots(
     ids: readonly string[],
+    isShareRoot: boolean,
     byId: ReadonlyMap<string, MockNote>,
-): SlugHistoryEntry[] {
-    return ids.map((noteId) => ({ noteId, path: slugPath(noteId, byId) }));
+) {
+    for (const rootId of ids) {
+        const root = byId.get(rootId);
+        if (!root) continue;
+        root.isShareRoot = isShareRoot;
+        // Restored by an undo: another share may have taken its slug since.
+        if (isShareRoot) {
+            const taken = [...byId.values()].some(
+                (n) =>
+                    n.id !== root.id &&
+                    n.isShareRoot &&
+                    n.shareSlug === root.shareSlug,
+            );
+            if (root.shareSlug === null || taken) {
+                root.shareSlug = nextShareSlug(root.id, byId);
+            }
+        }
+    }
 }
 
-function recordPaths(entries: SlugHistoryEntry[]) {
-    if (entries.length === 0) return;
-    writeMockSlugHistory(addSlugHistory(readMockSlugHistory(), entries));
-}
-
-// Makes merged notes share roots again, and drops the old paths that the
-// merge recorded for them.
-function restoreRoots(ids: readonly string[], byId: Map<string, MockNote>) {
-    const restored = ids.filter((rootId) => byId.has(rootId));
-    if (restored.length === 0) return;
-    for (const rootId of restored) byId.get(rootId)!.isShareRoot = true;
-    writeMockSlugHistory(
-        removeLatestSlugHistory(readMockSlugHistory(), restored),
+// The slugs taken under `parentId` (besides `except`'s).
+function siblingSlugs(
+    notes: readonly MockNote[],
+    parentId: string | null,
+    except?: string,
+): Set<string> {
+    return new Set(
+        notes
+            .filter((n) => n.parentId === parentId && n.id !== except)
+            .flatMap((n) => (n.slug === null ? [] : [n.slug])),
     );
 }
 
-// Un-roots `released` (merged into a share above them) and keeps their
-// old paths for redirects.
-function releaseRoots(
-    released: readonly string[],
-    byId: Map<string, MockNote>,
-) {
-    const oldPaths = pathsOf(released, byId);
-    for (const rootId of released) byId.get(rootId)!.isShareRoot = false;
-    return () => recordPaths(oldPaths);
+// A new title gets a new slug (and share slug) when the old one no longer
+// stands for it.
+function rename(note: MockNote, title: string, notes: readonly MockNote[]) {
+    note.title = title;
+    if (note.slug === null || !slugFits(note.slug, title)) {
+        const taken = siblingSlugs(notes, note.parentId, note.id);
+        note.slug = uniqueSlug(slugify(title), taken);
+    }
+    if (
+        note.isShareRoot &&
+        (note.shareSlug === null || !slugFits(note.shareSlug, title))
+    ) {
+        note.shareSlug = nextShareSlug(
+            note.id,
+            new Map(notes.map((n) => [n.id, n])),
+        );
+    }
 }
 
 /** Deletes a note and every note inside it, for good (Q4: no trash). */
@@ -321,16 +385,18 @@ export function shareInfo(
         state.kind === "root"
             ? shareCounts(id, byId)
             : { publicCount: 0, hiddenCount: 0 };
-    return { state, path: publicPath(id, byId, username), ...counts };
+    return { state, path: `@${username}/${notePath(id, byId)}`, ...counts };
 }
 
 // Applies a share change if the note's state allows it: publish from
-// private, unpublish a share root, hide or show a note inside one.
+// private, unpublish a share root, hide or show a note inside one. The
+// change returns the share roots it merged.
 function changeShare(
     id: string,
     allowed: ShareState<unknown>["kind"],
-    change: (note: MockNote, byId: Map<string, MockNote>) => void,
-): Promise<DataResult<NoteTreeItem>> {
+    undo: boolean,
+    change: (note: MockNote, byId: Map<string, MockNote>) => string[],
+): Promise<DataResult<ShareMerge>> {
     return withStore((notes) => {
         const note = notes.find((n) => n.id === id);
         if (!note) return notFound();
@@ -338,9 +404,14 @@ function changeShare(
         if (shareState(id, byId).kind !== allowed) {
             return { ok: false, code: "share_conflict" };
         }
-        change(note, byId);
-        writeMockNotes(notes);
-        return { ok: true, data: toTreeItem(note) };
+        let released: string[] = [];
+        trackingPaths(notes, undo, () => {
+            released = change(note, byId);
+        });
+        return {
+            ok: true,
+            data: { note: toTreeItem(note), releasedRootIds: released },
+        };
     });
 }
 
@@ -355,23 +426,14 @@ export function publishNote({
 }: {
     id: string;
 }): Promise<DataResult<ShareMerge>> {
-    return withStore((notes) => {
-        const note = notes.find((n) => n.id === id);
-        if (!note) return notFound();
-        const byId = new Map(notes.map((n) => [n.id, n]));
-        if (shareState(id, byId).kind !== "priv") {
-            return { ok: false, code: "share_conflict" };
-        }
+    return changeShare(id, "priv", false, (note, byId) => {
         const released = shareRootsWithin(id, byId);
-        const record = releaseRoots(released, byId);
+        setShareRoots(released, false, byId);
+        // Its first URL segment: -2, -3… when another share has it.
+        note.shareSlug = nextShareSlug(id, byId);
         note.isShareRoot = true;
         note.shareExcluded = false;
-        writeMockNotes(notes);
-        record();
-        return {
-            ok: true,
-            data: { note: toTreeItem(note), releasedRootIds: released },
-        };
+        return released;
     });
 }
 
@@ -386,15 +448,13 @@ export function unpublishNote({
     id: string;
     restoreRootIds?: readonly string[];
 }): Promise<DataResult<NoteTreeItem>> {
-    return changeShare(id, "root", (note, byId) => {
+    return changeShare(id, "root", restoreRootIds.length > 0, (note, byId) => {
         note.isShareRoot = false;
-        restoreRoots(restoreRootIds, byId);
-    });
-}
-
-/** The old public paths kept for redirects (S01 reads them). */
-export function getSlugHistory(): Promise<DataResult<SlugHistoryEntry[]>> {
-    return withStore(() => ({ ok: true, data: readMockSlugHistory() }));
+        setShareRoots(restoreRootIds, true, byId);
+        return [];
+    }).then((result) =>
+        result.ok ? { ok: true, data: result.data.note } : result,
+    );
 }
 
 /**
@@ -412,26 +472,134 @@ export function setNoteHidden({
     /** Undo of a show that merged share roots: they become roots again. */
     restoreRootIds?: readonly string[];
 }): Promise<DataResult<ShareMerge>> {
-    return withStore((notes) => {
-        const note = notes.find((n) => n.id === id);
-        if (!note) return notFound();
-        const byId = new Map(notes.map((n) => [n.id, n]));
-        if (shareState(id, byId).kind !== (hidden ? "inh" : "exc")) {
-            return { ok: false, code: "share_conflict" };
-        }
+    const undo = restoreRootIds.length > 0;
+    return changeShare(id, hidden ? "inh" : "exc", undo, (note, byId) => {
         // Shown again, the share roots inside it join the published branch
         // (the same merge as publishing above them).
         const released = hidden ? [] : shareRootsWithin(id, byId);
-        const record = releaseRoots(released, byId);
+        setShareRoots(released, false, byId);
+        setShareRoots(restoreRootIds, true, byId);
         note.shareExcluded = hidden;
-        restoreRoots(restoreRootIds, byId);
-        writeMockNotes(notes);
-        record();
+        return released;
+    });
+}
+
+/** A note of a published branch, as the public page lists it (S01). */
+export type PublicTreeItem = {
+    id: string;
+    parentId: string | null;
+    title: string;
+    /** After `@username/`. */
+    path: string;
+    /** 0 for the share root. */
+    depth: number;
+};
+
+export type PublicPage =
+    | {
+          kind: "note";
+          note: { id: string; title: string; content: string; path: string };
+          /** The branch's public notes in reading order (root first). */
+          tree: PublicTreeItem[];
+          owner: { username: string; avatarUrl: string | null };
+      }
+    /** The path is an old one: the note is at `path` now (308). */
+    | { kind: "redirect"; username: string; path: string };
+
+/**
+ * The public page at `@username/…path` (S01): a public note with its
+ * published branch, a redirect for an old path, or "not_found" for
+ * anything private, hidden, deleted or unknown, and for every path while
+ * the owner's public pages are off.
+ *
+ * Mock phase: the notes are in this browser's storage, so the page reads
+ * this on the client; the real 308 and 404 move to the server with the
+ * backend.
+ */
+export function getPublicNote({
+    username,
+    path,
+}: {
+    username: string;
+    path: readonly string[];
+}): Promise<DataResult<PublicPage>> {
+    return withStore((notes): DataResult<PublicPage> => {
+        const enabled =
+            mockSessionUser.publicPagesEnabled && !mockPublicPagesOff();
+        const owner = mockSessionUser.githubLogin;
+        if (!enabled || username.toLowerCase() !== owner.toLowerCase()) {
+            return notFound();
+        }
+        const byId = new Map(notes.map((n) => [n.id, n]));
+        const found = resolvePublicPath(path, byId, readMockSlugHistory());
+        if (found.kind === "not_found") return notFound();
+        const paths = publicPaths(byId);
+        // An old path, or the username in other letter case (GitHub logins
+        // ignore case): to the current spelling.
+        if (found.kind === "redirect" || username !== owner) {
+            const to =
+                found.kind === "redirect" ? found.path : paths.get(found.id)!;
+            return {
+                ok: true,
+                data: { kind: "redirect", username: owner, path: to },
+            };
+        }
+        const note = byId.get(found.id)!;
+        const notePathNow = paths.get(note.id)!;
+        const rootOf = (id: string) => {
+            const state = shareState(id, byId);
+            return state.kind === "inh" ? state.root.id : id;
+        };
+        const rootId = rootOf(note.id);
+        const inBranch = notes.filter(
+            (n) => paths.has(n.id) && rootOf(n.id) === rootId,
+        );
         return {
             ok: true,
-            data: { note: toTreeItem(note), releasedRootIds: released },
+            data: {
+                kind: "note",
+                note: {
+                    id: note.id,
+                    title: note.title,
+                    content: note.content,
+                    path: notePathNow,
+                },
+                tree: readingOrder(inBranch, paths),
+                owner: { username, avatarUrl: mockSessionUser.avatarUrl },
+            },
         };
     });
+}
+
+// Depth first, siblings by their tree order (sortKey).
+function readingOrder(
+    notes: readonly MockNote[],
+    paths: ReadonlyMap<string, string>,
+): PublicTreeItem[] {
+    const ids = new Set(notes.map((n) => n.id));
+    const children = new Map<string | null, MockNote[]>();
+    for (const note of notes) {
+        const parent = ids.has(note.parentId ?? "") ? note.parentId : null;
+        children.set(parent, [...(children.get(parent) ?? []), note]);
+    }
+    const ordered: PublicTreeItem[] = [];
+    const visit = (parentId: string | null, depth: number) => {
+        const kids = [...(children.get(parentId) ?? [])].sort((a, b) =>
+            a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0,
+        );
+        for (const note of kids) {
+            ordered.push({
+                id: note.id,
+                parentId: depth === 0 ? null : note.parentId,
+                title: note.title,
+                path: paths.get(note.id)!,
+                depth,
+            });
+            visit(note.id, depth + 1);
+        }
+    };
+    visit(null, 0);
+    return ordered;
 }
 
 function notFound(): { ok: false; code: DataErrorCode } {

@@ -242,9 +242,10 @@ describe("merging share roots (S11)", () => {
         };
         return of;
     }
-    async function history(notes: Awaited<ReturnType<typeof seeded>>) {
-        const result = await settle(notes.getSlugHistory());
-        return result.ok ? result.data : null;
+    // The stored slug history (S01 reads it inside getPublicNote).
+    function history() {
+        const raw = window.localStorage.getItem("opal:mock-slug-history");
+        return raw ? JSON.parse(raw) : [];
     }
 
     it("merges one share root inside into the published note", async () => {
@@ -254,9 +255,13 @@ describe("merging share roots (S11)", () => {
         const of = await flags(notes);
         expect(of("projects")).toEqual([true, false]);
         expect(of("opal")).toEqual([false, false]);
-        expect(await history(notes)).toEqual([
-            { noteId: "opal", path: "opal" },
-        ]);
+        // Old paths of the root and the public notes inside it.
+        expect(history()).toEqual(
+            expect.arrayContaining([
+                { noteId: "opal", path: "opal" },
+                { noteId: "roadmap", path: "opal/roadmap" },
+            ]),
+        );
     });
 
     it("keeps hidden notes hidden inside a merged share root", async () => {
@@ -281,7 +286,12 @@ describe("merging share roots (S11)", () => {
             "opal",
             "pg",
         ]);
-        expect((await history(notes))?.length).toBe(2);
+        expect(history()).toEqual(
+            expect.arrayContaining([
+                { noteId: "opal", path: "opal" },
+                { noteId: "pg", path: "postgres" },
+            ]),
+        );
 
         await settle(
             notes.unpublishNote({
@@ -295,7 +305,7 @@ describe("merging share roots (S11)", () => {
             [true, false],
             [true, false],
         ]);
-        expect(await history(notes)).toEqual([]);
+        expect(history()).toEqual([]);
     });
 
     it("merges share roots moved into a published branch, and undo restores them", async () => {
@@ -305,8 +315,9 @@ describe("merging share roots (S11)", () => {
         );
         expect(moved.ok && moved.data.releasedRootIds).toEqual(["pg"]);
         expect((await flags(notes))("pg")).toEqual([false, false]);
-        expect(await history(notes)).toEqual([
+        expect(history()).toEqual([
             { noteId: "pg", path: "postgres" },
+            { noteId: "pgi", path: "postgres/indexes" },
         ]);
 
         await settle(
@@ -318,7 +329,7 @@ describe("merging share roots (S11)", () => {
             }),
         );
         expect((await flags(notes))("pg")).toEqual([true, false]);
-        expect(await history(notes)).toEqual([]);
+        expect(history()).toEqual([]);
     });
 
     it("keeps a share root inside a hidden note out of a merge, until it is shown", async () => {
@@ -335,9 +346,7 @@ describe("merging share roots (S11)", () => {
         );
         expect(shown.ok && shown.data.releasedRootIds).toEqual(["outline"]);
         expect((await flags(notes))("outline")).toEqual([false, false]);
-        expect(await history(notes)).toEqual([
-            { noteId: "outline", path: "old-outline" },
-        ]);
+        expect(history()).toEqual([{ noteId: "outline", path: "old-outline" }]);
 
         await settle(
             notes.setNoteHidden({
@@ -351,17 +360,32 @@ describe("merging share roots (S11)", () => {
             [false, true],
             [true, false],
         ]);
-        expect(await history(notes)).toEqual([]);
+        expect(history()).toEqual([]);
     });
 
-    it("undoes a merge even after a merged note was renamed", async () => {
+    it("serves a merged root at its own path again after an undo", async () => {
         const notes = await seeded();
         await settle(notes.publishNote({ id: "projects" }));
-        await settle(notes.updateNote({ id: "opal", title: "Opal app" }));
+        await settle(notes.updateNote({ id: "roadmap", title: "Plan" }));
         await settle(
             notes.unpublishNote({ id: "projects", restoreRootIds: ["opal"] }),
         );
-        expect(await history(notes)).toEqual([]);
+        const page = (path: string) =>
+            settle(
+                notes.getPublicNote({
+                    username: "d3vksy",
+                    path: path.split("/"),
+                }),
+            );
+        const opal = await page("opal");
+        expect(opal.ok && opal.data.kind === "note" && opal.data.note.id).toBe(
+            "opal",
+        );
+        // The renamed note's old path still leads to it.
+        expect(await page("opal/roadmap")).toEqual({
+            ok: true,
+            data: { kind: "redirect", username: "d3vksy", path: "opal/plan" },
+        });
     });
 
     it("still refuses to publish inside a published branch", async () => {
@@ -370,6 +394,140 @@ describe("merging share roots (S11)", () => {
             ok: false,
             code: "share_conflict",
         });
+    });
+});
+
+describe("public pages (S01)", () => {
+    async function seeded(mode = "seed") {
+        vi.resetModules();
+        window.location.search = `?mock=${mode}`;
+        return import("./notes");
+    }
+    type Notes = Awaited<ReturnType<typeof seeded>>;
+    const page = (notes: Notes, path: string, username = "d3vksy") =>
+        settle(notes.getPublicNote({ username, path: path.split("/") }));
+
+    it("shows a public note with its branch in reading order", async () => {
+        const notes = await seeded();
+        const result = await page(notes, "opal/roadmap");
+        if (!result.ok || result.data.kind !== "note") throw new Error();
+        expect(result.data.note).toMatchObject({
+            id: "roadmap",
+            title: "Roadmap",
+            path: "opal/roadmap",
+        });
+        // Drafts is hidden, so it and Old outline aren't listed.
+        expect(result.data.tree.map((n) => `${n.depth}:${n.path}`)).toEqual([
+            "0:opal",
+            "1:opal/roadmap",
+            "1:opal/data-model",
+        ]);
+    });
+
+    it("finds nothing hidden, private, of someone else, or with public pages off", async () => {
+        const notes = await seeded();
+        const missing = { ok: false, code: "not_found" };
+        expect(await page(notes, "opal/drafts")).toEqual(missing);
+        expect(await page(notes, "projects")).toEqual(missing);
+        expect(await page(notes, "opal", "someone")).toEqual(missing);
+        window.sessionStorage.setItem("opal:mock-publicoff", "1");
+        expect(await page(notes, "opal")).toEqual(missing);
+    });
+
+    it("redirects the old path of a renamed note, and the notes inside it", async () => {
+        const notes = await seeded();
+        await settle(notes.updateNote({ id: "pg", title: "PostgreSQL" }));
+        expect(await page(notes, "postgres/indexes")).toEqual({
+            ok: true,
+            data: {
+                kind: "redirect",
+                username: "d3vksy",
+                path: "postgresql/indexes",
+            },
+        });
+    });
+
+    it("redirects an old path inside a merged share root", async () => {
+        const notes = await seeded();
+        await settle(notes.publishNote({ id: "projects" }));
+        expect(await page(notes, "opal/roadmap")).toEqual({
+            ok: true,
+            data: {
+                kind: "redirect",
+                username: "d3vksy",
+                path: "projects/opal/roadmap",
+            },
+        });
+    });
+
+    it("keeps a slug through a reorder, and gets a new one on rename", async () => {
+        const notes = await seeded();
+        const chapter = await settle(
+            notes.createNote({ parentId: "opal", title: "Chapter 2" }),
+        );
+        if (!chapter.ok) throw new Error();
+        const id = chapter.data.id;
+        await settle(notes.moveNote({ id, parentId: "opal", sortKey: "zz" }));
+        await settle(notes.updateNote({ id, title: "Chapter 3" }));
+        const tree = await settle(notes.getNoteTree());
+        expect(tree.ok && tree.data.find((n) => n.id === id)?.slug).toBe(
+            "chapter-3",
+        );
+    });
+
+    it("gives a restored share root a free share slug", async () => {
+        const notes = await seeded();
+        // Postgres (share slug "postgres") merges into Opal…
+        await settle(
+            notes.moveNote({ id: "pg", parentId: "opal", sortKey: "z" }),
+        );
+        // …and another "Postgres" is published meanwhile.
+        const other = await settle(notes.createNote({ title: "Postgres" }));
+        if (!other.ok) throw new Error();
+        await settle(notes.publishNote({ id: other.data.id }));
+        await settle(
+            notes.moveNote({
+                id: "pg",
+                parentId: "study",
+                sortKey: "n",
+                restoreRootIds: ["pg"],
+            }),
+        );
+        const tree = await settle(notes.getNoteTree());
+        if (!tree.ok) throw new Error();
+        const slugs = tree.data
+            .filter((n) => n.isShareRoot)
+            .map((n) => n.shareSlug)
+            .sort();
+        expect(slugs).toEqual(["opal", "postgres", "postgres-2"]);
+    });
+
+    it("redirects a username in other letter case", async () => {
+        const notes = await seeded();
+        expect(await page(notes, "opal", "D3vksy")).toEqual({
+            ok: true,
+            data: { kind: "redirect", username: "d3vksy", path: "opal" },
+        });
+    });
+
+    it("keeps Hangul titles and numbers slugs that clash", async () => {
+        const notes = await seeded("empty");
+        const first = await settle(notes.createNote({ title: "회의 노트" }));
+        const second = await settle(notes.createNote({ title: "회의-노트" }));
+        expect(first.ok && first.data.slug).toBe("회의-노트");
+        expect(second.ok && second.data.slug).toBe("회의-노트-2");
+        if (!first.ok || !second.ok) throw new Error();
+        await settle(notes.publishNote({ id: first.data.id }));
+        const published = await settle(
+            notes.publishNote({ id: second.data.id }),
+        );
+        expect(published.ok && published.data.note.shareSlug).toBe(
+            "회의-노트-2",
+        );
+        const result = await page(notes, "회의-노트-2");
+        expect(
+            result.ok && result.data.kind === "note" && result.data.note.id,
+        ).toBe(second.data.id);
     });
 });
 

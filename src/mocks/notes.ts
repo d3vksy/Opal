@@ -9,8 +9,11 @@
 //   ?mock=saveok    turn that off again
 //   ?mock=publicoff / publicon  public pages off / on again (S11, in
 //                   src/mocks/account.ts)
+//   ?mock=visitor / owner  view public pages signed out / in (S01, in
+//                   src/mocks/account.ts)
 // Several can be combined: ?mock=seed,savefail
 
+import { withSlugs } from "@/lib/public-path";
 import type { SlugHistoryEntry } from "@/lib/slug-history";
 
 export type MockNote = {
@@ -25,6 +28,10 @@ export type MockNote = {
     isShareRoot: boolean;
     /** Hides this note and the notes inside it from a published branch. */
     shareExcluded: boolean;
+    /** URL segment, unique among siblings (S01). */
+    slug: string | null;
+    /** URL segment of a share root, unique among share roots (S01). */
+    shareSlug: string | null;
     updatedAt: string;
 };
 
@@ -92,6 +99,9 @@ const seedNotes: MockNote[] = [
     pinnedAt: id === "reading" ? SEED_TIME : null,
     isShareRoot: id === "opal" || id === "pg",
     shareExcluded: id === "drafts",
+    // Assigned when read (withSlugs), like notes stored before S01.
+    slug: null,
+    shareSlug: null,
     updatedAt: SEED_TIME,
 }));
 
@@ -125,9 +135,11 @@ export function mockSaveFails(): boolean {
     }
 }
 
-type StoredNote = Omit<MockNote, "pinnedAt"> & {
+type StoredNote = Omit<MockNote, "pinnedAt" | "slug" | "shareSlug"> & {
     pinnedAt?: string | null;
     pinned?: boolean;
+    slug?: string | null;
+    shareSlug?: string | null;
 };
 
 /** Reads every stored note. Throws if storage is unavailable. */
@@ -137,12 +149,17 @@ export function readMockNotes(): MockNote[] {
     const notes = raw ? (JSON.parse(raw) as StoredNote[]) : [];
     // Notes stored before sharing existed (S07) have no share flags, and
     // before S09 pinning was a flag without a time.
-    return notes.map(({ pinned, ...note }) => ({
-        ...note,
-        pinnedAt: note.pinnedAt ?? (pinned ? note.updatedAt : null),
-        isShareRoot: note.isShareRoot ?? false,
-        shareExcluded: note.shareExcluded ?? false,
-    }));
+    // Before S01 there were no stored slugs.
+    return withSlugs(
+        notes.map(({ pinned, ...note }) => ({
+            ...note,
+            pinnedAt: note.pinnedAt ?? (pinned ? note.updatedAt : null),
+            isShareRoot: note.isShareRoot ?? false,
+            shareExcluded: note.shareExcluded ?? false,
+            slug: note.slug ?? null,
+            shareSlug: note.shareSlug ?? null,
+        })),
+    );
 }
 
 /** Old public paths of notes (note_slug_history). Throws like the notes. */

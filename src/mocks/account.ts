@@ -44,3 +44,26 @@ export function mockPublicPagesOff(): boolean {
         return false;
     }
 }
+
+const SIGNED_OUT_KEY = "opal:mock-signedout";
+
+/**
+ * Dev switch for S01: ?mock=visitor views public pages signed out (no
+ * Edit button); ?mock=owner signs back in. Per tab.
+ */
+export function mockSignedOut(): boolean {
+    try {
+        const modes = (
+            new URLSearchParams(window.location.search).get("mock") ?? ""
+        ).split(",");
+        if (modes.includes("visitor")) {
+            window.sessionStorage.setItem(SIGNED_OUT_KEY, "1");
+        }
+        if (modes.includes("owner")) {
+            window.sessionStorage.removeItem(SIGNED_OUT_KEY);
+        }
+        return window.sessionStorage.getItem(SIGNED_OUT_KEY) === "1";
+    } catch {
+        return false;
+    }
+}

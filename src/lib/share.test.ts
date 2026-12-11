@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
     isNotePublic,
-    publicPath,
     shareChangeOnMove,
     shareCounts,
     shareRootsMergedByMove,
     shareRootsWithin,
     shareState,
-    slugify,
     type ShareNode,
 } from "./share";
 
@@ -167,49 +165,6 @@ describe("shareCounts", () => {
             publicCount: 0,
             hiddenCount: 0,
         });
-    });
-});
-
-describe("slugify (O2–O4, provisional)", () => {
-    it("lower-cases and joins words with hyphens", () => {
-        expect(slugify("Side ideas", "x")).toBe("side-ideas");
-        expect(slugify("  Data   model ", "x")).toBe("data-model");
-    });
-
-    it("drops other characters and collapses hyphens", () => {
-        expect(slugify("Q&A — notes!", "x")).toBe("qa-notes");
-        expect(slugify("--a--b--", "x")).toBe("a-b");
-    });
-
-    it("keeps Hangul for now", () => {
-        expect(slugify("회의 노트", "x")).toBe("회의-노트");
-    });
-
-    it("falls back to the id's first 8 characters", () => {
-        expect(slugify("!!!", "0123456789abcdef")).toBe("01234567");
-        expect(slugify("", "abc")).toBe("abc");
-    });
-});
-
-describe("publicPath", () => {
-    const titled = new Map(
-        [...notes.values()].map((node) => [
-            node.id,
-            { ...node, title: node.id === "opal" ? "Opal" : `${node.id} note` },
-        ]),
-    );
-
-    it("starts at the share root", () => {
-        expect(publicPath("opal", titled, "d3vksy")).toBe("@d3vksy/opal");
-        expect(publicPath("roadmap", titled, "d3vksy")).toBe(
-            "@d3vksy/opal/roadmap-note",
-        );
-    });
-
-    it("gives a private note the path it would get when published", () => {
-        expect(publicPath("projects", titled, "d3vksy")).toBe(
-            "@d3vksy/projects-note",
-        );
     });
 });
 
