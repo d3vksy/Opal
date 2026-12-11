@@ -29,9 +29,10 @@ import {
     shareState,
     type ShareState,
 } from "../share";
+import { exportFiles, type ExportFile } from "../export-files";
 import { searchTitles } from "../search";
 import { keyBefore } from "../sort-key";
-import { isWithin, subtreeIds } from "../tree";
+import { ancestorIds, isWithin, subtreeIds } from "../tree";
 
 export type NoteTreeItem = {
     id: string;
@@ -410,6 +411,74 @@ export function shareInfo(
             ? shareCounts(id, byId)
             : { publicCount: 0, hiddenCount: 0 };
     return { state, path: `@${username}/${notePath(id, byId)}`, ...counts };
+}
+
+/** A published branch, for Settings > Public pages (S16-U). */
+export type PublishedRoot = {
+    id: string;
+    title: string;
+    /** `@username/slug`, after the site address. */
+    path: string;
+    /** Public notes inside it. */
+    publicCount: number;
+    /** Hidden notes inside it. */
+    hiddenCount: number;
+};
+
+/** The published branches (share roots), in tree order. */
+export function publishedRoots(
+    byId: ReadonlyMap<string, NoteTreeItem>,
+    username: string,
+): PublishedRoot[] {
+    const order = (id: string) =>
+        [...ancestorIds(byId, id).reverse(), id].map(
+            (a) => byId.get(a)!.sortKey,
+        );
+    const roots = [...byId.values()].filter(
+        (n) => shareState(n.id, byId).kind === "root",
+    );
+    const keys = new Map(roots.map((n) => [n.id, order(n.id)]));
+    const before = (a: string[], b: string[]) => {
+        for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
+            if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+        }
+        return a.length - b.length;
+    };
+    return roots
+        .sort((a, b) => before(keys.get(a.id)!, keys.get(b.id)!))
+        .map((root) => {
+            const { path, publicCount, hiddenCount } = shareInfo(
+                root.id,
+                byId,
+                username,
+            );
+            return {
+                id: root.id,
+                title: root.title,
+                path,
+                publicCount,
+                hiddenCount,
+            };
+        });
+}
+
+/** Settings > Public pages (S16-U): every published branch. */
+export function listPublishedRoots(): Promise<DataResult<PublishedRoot[]>> {
+    return withStore((notes) => {
+        const byId = new Map(notes.map((n) => [n.id, toTreeItem(n)]));
+        return {
+            ok: true,
+            data: publishedRoots(byId, mockSessionUser.githubLogin),
+        };
+    });
+}
+
+/**
+ * Every note as a Markdown file in folders that follow the tree, for
+ * "Export all notes" (S16); the browser zips them.
+ */
+export function exportNotes(): Promise<DataResult<ExportFile[]>> {
+    return withStore((notes) => ({ ok: true, data: exportFiles(notes) }));
 }
 
 // Applies a share change if the note's state allows it: publish from

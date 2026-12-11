@@ -16,6 +16,10 @@ function memoryStorage() {
         getItem: (key: string) => items.get(key) ?? null,
         setItem: (key: string, value: string) => void items.set(key, value),
         removeItem: (key: string) => void items.delete(key),
+        get length() {
+            return items.size;
+        },
+        key: (index: number) => [...items.keys()][index] ?? null,
     };
 }
 
@@ -430,7 +434,7 @@ describe("public pages (S01)", () => {
         expect(await page(notes, "opal/drafts")).toEqual(missing);
         expect(await page(notes, "projects")).toEqual(missing);
         expect(await page(notes, "opal", "someone")).toEqual(missing);
-        window.sessionStorage.setItem("opal:mock-publicoff", "1");
+        window.localStorage.setItem("opal:mock-publicoff", "1");
         expect(await page(notes, "opal")).toEqual(missing);
     });
 
@@ -549,6 +553,96 @@ describe("title search (S14)", () => {
         expect(hangul.ok && hangul.data.map((r) => r.path)).toEqual([
             ["Study"],
         ]);
+    });
+});
+
+describe("settings (S16)", () => {
+    async function seeded() {
+        vi.resetModules();
+        window.location.search = "?mock=seed";
+        window.dispatchEvent = () => true;
+        return {
+            notes: await import("./notes"),
+            account: await import("./account"),
+        };
+    }
+
+    it("lists published branches with their counts", async () => {
+        const { notes } = await seeded();
+        expect(await settle(notes.listPublishedRoots())).toEqual({
+            ok: true,
+            data: [
+                {
+                    id: "opal",
+                    title: "Opal",
+                    path: "@d3vksy/opal",
+                    publicCount: 2,
+                    hiddenCount: 2,
+                },
+                {
+                    id: "pg",
+                    title: "Postgres",
+                    path: "@d3vksy/postgres",
+                    publicCount: 1,
+                    hiddenCount: 0,
+                },
+            ],
+        });
+    });
+
+    it("turns every public page off and back on", async () => {
+        const { notes, account } = await seeded();
+        const open = () =>
+            settle(notes.getPublicNote({ username: "d3vksy", path: ["opal"] }));
+        await settle(account.setPublicEnabled({ enabled: false }));
+        expect(await open()).toEqual({ ok: false, code: "not_found" });
+        const settings = await settle(account.getAccount());
+        expect(settings.ok && settings.data.publicPagesEnabled).toBe(false);
+        await settle(account.setPublicEnabled({ enabled: true }));
+        expect((await open()).ok).toBe(true);
+    });
+
+    it("turns public pages back on after ?mock=publicoff", async () => {
+        vi.resetModules();
+        window.location.search = "?mock=seed,publicoff";
+        window.dispatchEvent = () => true;
+        const account = await import("./account");
+        expect(account.publicPagesSwitchedOff()).toBe(true);
+        await settle(account.setPublicEnabled({ enabled: true }));
+        expect(account.publicPagesSwitchedOff()).toBe(false);
+    });
+
+    it("drops unsaved copies on sign out and account deletion", async () => {
+        const { account } = await seeded();
+        window.localStorage.setItem("opal:unsaved:opal", "{}");
+        window.localStorage.setItem("opal:theme", "dark");
+        await settle(account.signOut());
+        expect(window.localStorage.getItem("opal:unsaved:opal")).toBeNull();
+        window.localStorage.setItem("opal:unsaved:pg", "{}");
+        await settle(account.deleteAccount());
+        expect(window.localStorage.getItem("opal:unsaved:pg")).toBeNull();
+        expect(window.localStorage.getItem("opal:theme")).toBe("dark");
+    });
+
+    it("exports every note as a file in its tree folder", async () => {
+        const { notes } = await seeded();
+        const result = await settle(notes.exportNotes());
+        if (!result.ok) throw new Error();
+        expect(result.data.map((f) => f.path)).toContain(
+            "Projects/Opal/Roadmap.md",
+        );
+        expect(result.data).toHaveLength(13);
+    });
+
+    it("deletes every note and signs out with the account", async () => {
+        const { notes, account } = await seeded();
+        expect((await settle(account.deleteAccount())).ok).toBe(true);
+        window.location.search = "";
+        expect(await settle(notes.getNoteTree())).toEqual({
+            ok: true,
+            data: [],
+        });
+        expect(account.viewerLogin()).toBeNull();
     });
 });
 

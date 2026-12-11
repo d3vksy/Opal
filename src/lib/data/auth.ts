@@ -1,5 +1,6 @@
 // Sign-in. The signature is the one the real GitHub OAuth (Better Auth) will
 // implement; for now it simulates the round trip with mock data.
+import { setMockSignedOut } from "@/mocks/account";
 import { mockSignInLatencyMs, mockSignInShouldFail } from "@/mocks/auth";
 
 import { getSafeNext } from "../safe-next";
@@ -26,6 +27,7 @@ export async function signInWithGitHub({
             setTimeout(resolve, mockSignInLatencyMs),
         );
         if (mockSignInShouldFail()) throw new Error("Mock sign-in failure");
+        setMockSignedOut(false);
         return { redirectTo: withNext("/onboarding/username", safeNext) };
     } catch {
         return { redirectTo: withNext("/login?error=oauth", safeNext) };

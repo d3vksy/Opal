@@ -7,10 +7,10 @@
 //   ?mock=empty  delete every stored note (back to the S07 first-run state)
 //   ?mock=savefail  make every note save fail in this tab (S08-E1)
 //   ?mock=saveok    turn that off again
-//   ?mock=publicoff / publicon  public pages off / on again (S11, in
-//                   src/mocks/account.ts)
-//   ?mock=visitor / owner  view public pages signed out / in (S01, in
-//                   src/mocks/account.ts)
+//   ?mock=publicoff / publicon  public pages off / on again (S11, kept in
+//                   this browser like the S16 switch; src/mocks/account.ts)
+//   ?mock=visitor / owner  signed out / in again (S01, kept in this
+//                   browser like Log out; src/mocks/account.ts)
 // Several can be combined: ?mock=seed,savefail
 
 import { withSlugs } from "@/lib/public-path";
@@ -171,6 +171,12 @@ export function readMockSlugHistory(): SlugHistoryEntry[] {
 
 export function writeMockSlugHistory(history: SlugHistoryEntry[]) {
     window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+}
+
+/** Deleting the account (S16): every note and old path goes. */
+export function clearMockNotes() {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(HISTORY_KEY);
 }
 
 /** Replaces every stored note. Throws if storage is unavailable or full. */

@@ -38,6 +38,21 @@ export function readUnsaved(id: string): UnsavedNote | null {
     }
 }
 
+/** Drops every kept copy (signing out, deleting the account). */
+export function clearAllUnsaved() {
+    try {
+        const storage = window.localStorage;
+        const keys = Array.from({ length: storage.length }, (_, i) =>
+            storage.key(i),
+        );
+        for (const key of keys) {
+            if (key?.startsWith(PREFIX)) storage.removeItem(key);
+        }
+    } catch {
+        // Storage blocked: nothing was kept either.
+    }
+}
+
 export function clearUnsaved(id: string) {
     try {
         window.localStorage.removeItem(PREFIX + id);
