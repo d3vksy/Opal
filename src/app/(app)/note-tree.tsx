@@ -442,7 +442,7 @@ export function NoteTree({
             id: note.id,
             pinned: note.pinnedAt === null,
         });
-        if (result.ok) upsertTreeItem(result.data);
+        if (result.ok) upsertTreeItem(result.data.note);
         else showToast("Couldn’t change the pin. Try again.");
     }
 
@@ -483,7 +483,7 @@ export function NoteTree({
             );
             return;
         }
-        upsertTreeItem(result.data);
+        upsertTreeItem(result.data.note);
         if (!undoable) {
             setToast(null);
             return;

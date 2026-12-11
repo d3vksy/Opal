@@ -115,7 +115,7 @@ describe("tree changes (mock store)", () => {
         const moved = await settle(
             moveNote({ id: child, parentId: other, sortKey: "n" }),
         );
-        expect(moved.ok && moved.data.parentId).toBe(other);
+        expect(moved.ok && moved.data.note.parentId).toBe(other);
         const note = await settle(getNote(grandchild));
         expect(note.ok && note.data.parentId).toBe(child);
         const left = await settle(getNoteTree());
@@ -166,6 +166,210 @@ describe("tree changes (mock store)", () => {
         expect(again.ok && again.data.pinnedAt).toBe(pinned.data.pinnedAt);
         const unpinned = await settle(setPinned({ id: child, pinned: false }));
         expect(unpinned.ok && unpinned.data.pinnedAt).toBeNull();
+    });
+});
+
+describe("sharing (S11)", () => {
+    async function seeded() {
+        vi.resetModules();
+        window.location.search = "?mock=seed";
+        return import("./notes");
+    }
+
+    it("describes a share root with its URL and counts", async () => {
+        const notes = await seeded();
+        const info = await settle(
+            notes.getShareInfo({ id: "opal", username: "d3vksy" }),
+        );
+        expect(info.ok && info.data).toMatchObject({
+            state: { kind: "root" },
+            path: "@d3vksy/opal",
+            publicCount: 2,
+            hiddenCount: 2,
+        });
+    });
+
+    it("publishes a private note and unpublishes it again", async () => {
+        const notes = await seeded();
+        const published = await settle(notes.publishNote({ id: "ideas" }));
+        expect(published.ok && published.data.note.isShareRoot).toBe(true);
+        const unpublished = await settle(notes.unpublishNote({ id: "ideas" }));
+        expect(unpublished.ok && unpublished.data.isShareRoot).toBe(false);
+    });
+
+    it("won't publish a note inside a published branch", async () => {
+        const notes = await seeded();
+        for (const id of ["roadmap", "drafts", "outline"]) {
+            expect(await settle(notes.publishNote({ id }))).toEqual({
+                ok: false,
+                code: "share_conflict",
+            });
+        }
+    });
+
+    it("hides a public note and shows it again, but not one hidden above it", async () => {
+        const notes = await seeded();
+        const hidden = await settle(
+            notes.setNoteHidden({ id: "roadmap", hidden: true }),
+        );
+        expect(hidden.ok && hidden.data.note.shareExcluded).toBe(true);
+        const shown = await settle(
+            notes.setNoteHidden({ id: "roadmap", hidden: false }),
+        );
+        expect(shown.ok && shown.data.note.shareExcluded).toBe(false);
+        expect(
+            await settle(notes.setNoteHidden({ id: "outline", hidden: false })),
+        ).toEqual({ ok: false, code: "share_conflict" });
+        expect(await settle(notes.unpublishNote({ id: "roadmap" }))).toEqual({
+            ok: false,
+            code: "share_conflict",
+        });
+    });
+});
+
+describe("merging share roots (S11)", () => {
+    async function seeded() {
+        vi.resetModules();
+        window.location.search = "?mock=seed";
+        return import("./notes");
+    }
+    async function flags(notes: Awaited<ReturnType<typeof seeded>>) {
+        const tree = await settle(notes.getNoteTree());
+        if (!tree.ok) throw new Error("load failed");
+        const of = (id: string) => {
+            const item = tree.data.find((n) => n.id === id)!;
+            return [item.isShareRoot, item.shareExcluded];
+        };
+        return of;
+    }
+    async function history(notes: Awaited<ReturnType<typeof seeded>>) {
+        const result = await settle(notes.getSlugHistory());
+        return result.ok ? result.data : null;
+    }
+
+    it("merges one share root inside into the published note", async () => {
+        const notes = await seeded();
+        const result = await settle(notes.publishNote({ id: "projects" }));
+        expect(result.ok && result.data.releasedRootIds).toEqual(["opal"]);
+        const of = await flags(notes);
+        expect(of("projects")).toEqual([true, false]);
+        expect(of("opal")).toEqual([false, false]);
+        expect(await history(notes)).toEqual([
+            { noteId: "opal", path: "opal" },
+        ]);
+    });
+
+    it("keeps hidden notes hidden inside a merged share root", async () => {
+        const notes = await seeded();
+        await settle(notes.publishNote({ id: "projects" }));
+        const of = await flags(notes);
+        expect(of("drafts")).toEqual([false, true]);
+        const info = await settle(
+            notes.getShareInfo({ id: "outline", username: "u" }),
+        );
+        expect(info.ok && info.data.state.kind).toBe("under");
+    });
+
+    it("merges several share roots, and undo restores them all", async () => {
+        const notes = await seeded();
+        // Study (with the Postgres share root) goes inside Projects first.
+        await settle(
+            notes.moveNote({ id: "study", parentId: "projects", sortKey: "z" }),
+        );
+        const result = await settle(notes.publishNote({ id: "projects" }));
+        expect(result.ok && [...result.data.releasedRootIds].sort()).toEqual([
+            "opal",
+            "pg",
+        ]);
+        expect((await history(notes))?.length).toBe(2);
+
+        await settle(
+            notes.unpublishNote({
+                id: "projects",
+                restoreRootIds: ["opal", "pg"],
+            }),
+        );
+        const of = await flags(notes);
+        expect([of("projects"), of("opal"), of("pg")]).toEqual([
+            [false, false],
+            [true, false],
+            [true, false],
+        ]);
+        expect(await history(notes)).toEqual([]);
+    });
+
+    it("merges share roots moved into a published branch, and undo restores them", async () => {
+        const notes = await seeded();
+        const moved = await settle(
+            notes.moveNote({ id: "pg", parentId: "roadmap", sortKey: "z" }),
+        );
+        expect(moved.ok && moved.data.releasedRootIds).toEqual(["pg"]);
+        expect((await flags(notes))("pg")).toEqual([false, false]);
+        expect(await history(notes)).toEqual([
+            { noteId: "pg", path: "postgres" },
+        ]);
+
+        await settle(
+            notes.moveNote({
+                id: "pg",
+                parentId: "study",
+                sortKey: "n",
+                restoreRootIds: ["pg"],
+            }),
+        );
+        expect((await flags(notes))("pg")).toEqual([true, false]);
+        expect(await history(notes)).toEqual([]);
+    });
+
+    it("keeps a share root inside a hidden note out of a merge, until it is shown", async () => {
+        const notes = await seeded();
+        // Old outline (inside hidden Drafts) published on its own.
+        await settle(notes.unpublishNote({ id: "opal" }));
+        await settle(notes.publishNote({ id: "outline" }));
+        const published = await settle(notes.publishNote({ id: "opal" }));
+        expect(published.ok && published.data.releasedRootIds).toEqual([]);
+        expect((await flags(notes))("outline")).toEqual([true, false]);
+
+        const shown = await settle(
+            notes.setNoteHidden({ id: "drafts", hidden: false }),
+        );
+        expect(shown.ok && shown.data.releasedRootIds).toEqual(["outline"]);
+        expect((await flags(notes))("outline")).toEqual([false, false]);
+        expect(await history(notes)).toEqual([
+            { noteId: "outline", path: "old-outline" },
+        ]);
+
+        await settle(
+            notes.setNoteHidden({
+                id: "drafts",
+                hidden: true,
+                restoreRootIds: ["outline"],
+            }),
+        );
+        const of = await flags(notes);
+        expect([of("drafts"), of("outline")]).toEqual([
+            [false, true],
+            [true, false],
+        ]);
+        expect(await history(notes)).toEqual([]);
+    });
+
+    it("undoes a merge even after a merged note was renamed", async () => {
+        const notes = await seeded();
+        await settle(notes.publishNote({ id: "projects" }));
+        await settle(notes.updateNote({ id: "opal", title: "Opal app" }));
+        await settle(
+            notes.unpublishNote({ id: "projects", restoreRootIds: ["opal"] }),
+        );
+        expect(await history(notes)).toEqual([]);
+    });
+
+    it("still refuses to publish inside a published branch", async () => {
+        const notes = await seeded();
+        expect(await settle(notes.publishNote({ id: "roadmap" }))).toEqual({
+            ok: false,
+            code: "share_conflict",
+        });
     });
 });
 

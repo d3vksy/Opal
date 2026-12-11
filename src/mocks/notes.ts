@@ -7,7 +7,11 @@
 //   ?mock=empty  delete every stored note (back to the S07 first-run state)
 //   ?mock=savefail  make every note save fail in this tab (S08-E1)
 //   ?mock=saveok    turn that off again
+//   ?mock=publicoff / publicon  public pages off / on again (S11, in
+//                   src/mocks/account.ts)
 // Several can be combined: ?mock=seed,savefail
+
+import type { SlugHistoryEntry } from "@/lib/slug-history";
 
 export type MockNote = {
     id: string;
@@ -26,6 +30,7 @@ export type MockNote = {
 
 const STORAGE_KEY = "opal:mock-notes";
 const SAVE_FAIL_KEY = "opal:mock-savefail";
+const HISTORY_KEY = "opal:mock-slug-history";
 
 /** Simulated network latency, so the "Saving…" state is visible. */
 export const mockNotesLatencyMs = 300;
@@ -98,8 +103,10 @@ function applyDevToggle() {
     const modes = (
         new URLSearchParams(window.location.search).get("mock") ?? ""
     ).split(",");
-    if (modes.includes("seed")) writeMockNotes(seedNotes);
-    if (modes.includes("empty")) writeMockNotes([]);
+    if (modes.includes("seed") || modes.includes("empty")) {
+        writeMockNotes(modes.includes("seed") ? seedNotes : []);
+        window.localStorage.removeItem(HISTORY_KEY);
+    }
     if (modes.includes("savefail")) {
         window.sessionStorage.setItem(SAVE_FAIL_KEY, "1");
     }
@@ -136,6 +143,17 @@ export function readMockNotes(): MockNote[] {
         isShareRoot: note.isShareRoot ?? false,
         shareExcluded: note.shareExcluded ?? false,
     }));
+}
+
+/** Old public paths of notes (note_slug_history). Throws like the notes. */
+export function readMockSlugHistory(): SlugHistoryEntry[] {
+    applyDevToggle();
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    return raw ? (JSON.parse(raw) as SlugHistoryEntry[]) : [];
+}
+
+export function writeMockSlugHistory(history: SlugHistoryEntry[]) {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
 }
 
 /** Replaces every stored note. Throws if storage is unavailable or full. */
