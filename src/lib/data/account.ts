@@ -2,6 +2,7 @@
 // backend will implement; for now they read mock data (frontend-first phase).
 import {
     mockLatencyMs,
+    mockPublicPagesOff,
     mockSessionUser,
     mockTakenUsernames,
 } from "@/mocks/account";
@@ -19,6 +20,14 @@ export type CurrentUser = {
 
 function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Whether the ?mock=publicoff switch overrides the setting in this tab
+ * (client only; the real setting comes with getCurrentUser).
+ */
+export function publicPagesSwitchedOff(): boolean {
+    return mockPublicPagesOff();
 }
 
 export async function getCurrentUser(): Promise<CurrentUser> {

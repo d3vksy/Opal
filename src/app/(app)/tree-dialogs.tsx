@@ -2,7 +2,13 @@
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog } from "@base-ui/react/dialog";
-import { FileText, Folder, FolderOpen, Search } from "lucide-react";
+import {
+    CircleAlert,
+    FileText,
+    Folder,
+    FolderOpen,
+    Search,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { NoteTreeItem } from "@/lib/data/notes";
@@ -53,6 +59,32 @@ function useFocusOnClose(open: boolean, finalFocus: () => HTMLElement | null) {
     useEffect(() => {
         if (!open) restore();
     }, [open]);
+}
+
+/** A one-line notice (the mockup's offnote), in dialogs and popovers. */
+export function Notice({ children }: { children: React.ReactNode }) {
+    return (
+        <div className="flex items-start gap-2 rounded-lg bg-(--muted) px-2.5 py-2 text-[13px] leading-[1.45] text-(--foreground)">
+            <CircleAlert
+                size={14}
+                aria-hidden="true"
+                className="mt-0.5 flex-none text-(--muted-foreground)"
+            />
+            <span>{children}</span>
+        </div>
+    );
+}
+
+/**
+ * What merging share roots into another share means for their links (the
+ * user's rule, S11), or null when nothing merges.
+ */
+export function mergeNotice(roots: readonly NoteTreeItem[]): string | null {
+    if (roots.length === 0) return null;
+    if (roots.length === 1) {
+        return `${quoted(roots[0])} is already published. Its link will change, and old links will redirect.`;
+    }
+    return `${roots.length} notes inside are already published. Their links will change, and old links will redirect.`;
 }
 
 function quoted(note: NoteTreeItem) {
@@ -146,8 +178,8 @@ export function DeleteDialog({
  */
 export function ShareChangeDialog({
     note,
-    publish,
-    because,
+    change,
+    merged,
     onMove,
     container,
     finalFocus,
@@ -156,21 +188,24 @@ export function ShareChangeDialog({
     onClosed,
 }: DialogProps & {
     note: NoteTreeItem;
-    publish: boolean;
-    because: NoteTreeItem | null;
+    /** Whether the move publishes or unpublishes it; null when neither. */
+    change: { publish: boolean; because: NoteTreeItem | null } | null;
+    /** Share roots the move merges into a published branch (S11). */
+    merged: readonly NoteTreeItem[];
     onMove: () => void;
 }) {
     useFocusOnClose(open, finalFocus);
     const cancelRef = useRef<HTMLButtonElement>(null);
-    const where = because?.title || "Untitled";
-    let text: string;
-    if (publish) {
+    const where = change?.because?.title || "Untitled";
+    let text: string | null = null;
+    if (change?.publish) {
         text = `Moving it into ${where} puts it on your public page. Anyone with its link can read it.`;
-    } else if (because?.shareExcluded) {
+    } else if (change?.because?.shareExcluded) {
         text = `Moving it into ${where} hides it from your public page. Its link will stop working.`;
-    } else {
+    } else if (change) {
         text = `Moving it out of ${where} takes it off your public page. Its link will stop working.`;
     }
+    const notice = mergeNotice(merged);
     return (
         <AlertDialog.Root
             open={open}
@@ -185,10 +220,19 @@ export function ShareChangeDialog({
                     finalFocus={false}
                 >
                     <AlertDialog.Title className={title}>
-                        {publish ? "Publish" : "Unpublish"} {quoted(note)}?
+                        {change === null
+                            ? "Move"
+                            : change.publish
+                              ? "Publish"
+                              : "Unpublish"}{" "}
+                        {quoted(note)}?
                     </AlertDialog.Title>
-                    <AlertDialog.Description className={description}>
-                        {text}
+                    <AlertDialog.Description
+                        render={<div />}
+                        className={`${description} flex flex-col gap-3`}
+                    >
+                        {text && <p className="m-0">{text}</p>}
+                        {notice && <Notice>{notice}</Notice>}
                     </AlertDialog.Description>
                     <div className={actions}>
                         <AlertDialog.Close

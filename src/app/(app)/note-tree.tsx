@@ -54,7 +54,7 @@ import {
     toTreeItem,
     type NoteTreeItem,
 } from "@/lib/data/notes";
-import { shareChangeOnMove } from "@/lib/share";
+import { shareChangeOnMove, shareRootsMergedByMove } from "@/lib/share";
 import {
     ancestorIds,
     childrenOf,
@@ -80,8 +80,6 @@ import { DeleteDialog, MoveDialog, ShareChangeDialog } from "./tree-dialogs";
 const focusRing =
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
 
-const TOAST_MS = 5000;
-
 type Anchor = Element | { getBoundingClientRect: () => DOMRect };
 
 type OpenDialog =
@@ -91,8 +89,9 @@ type OpenDialog =
           kind: "share";
           id: string;
           placement: Placement;
-          publish: boolean;
-          because: NoteTreeItem | null;
+          change: { publish: boolean; because: NoteTreeItem | null } | null;
+          /** Share roots the move merges into a published branch (S11). */
+          merged: NoteTreeItem[];
       };
 
 /**
@@ -102,8 +101,6 @@ type OpenDialog =
 type ShownDialog = OpenDialog & {
     closing?: { note: NoteTreeItem; insideCount: number };
 };
-
-type Toast = { key: number; message: string; undo?: () => void };
 
 // The drop target below the last row: the end of the top level.
 const END = "\u0000end";
@@ -255,10 +252,14 @@ export function NoteTree({
     const currentId = noteIdFromPath(usePathname());
     const {
         upsertTreeItem,
+        setShareRoots,
         removeTreeItems,
         startNewNote,
         renameNote,
         publicPagesEnabled,
+        setShareOpenFor,
+        showToast,
+        hideToast,
     } = useNotes();
     const byId = new Map(notes.map((note) => [note.id, note]));
 
@@ -359,7 +360,6 @@ export function NoteTree({
     // The menu's note, still known while the menu closes.
     const menuIdRef = useRef<string | null>(null);
     const [dialog, setDialog] = useState<ShownDialog | null>(null);
-    const [toast, setToast] = useState<Toast | null>(null);
     // The note being dragged, the row (or END) it is over, and how many
     // indent steps the pointer went right (negative: left).
     const [drag, setDrag] = useState<{
@@ -367,19 +367,6 @@ export function NoteTree({
         overId: string | null;
         steps: number;
     } | null>(null);
-
-    useEffect(() => {
-        if (!toast) return;
-        const timer = setTimeout(() => setToast(null), TOAST_MS);
-        return () => clearTimeout(timer);
-    }, [toast]);
-    function showToast(message: string, undo?: () => void) {
-        setToast((current) => ({
-            key: (current?.key ?? 0) + 1,
-            message,
-            undo,
-        }));
-    }
 
     // --- Actions ---------------------------------------------------------
 
@@ -454,28 +441,67 @@ export function NoteTree({
             byId,
             publicPagesEnabled,
         );
-        if (change) setDialog({ kind: "share", id, placement, ...change });
-        else void move(id, placement);
+        const merged = shareRootsMergedByMove(id, placement.parentId, byId)
+            .map((rootId) => byId.get(rootId))
+            .filter((root) => root !== undefined);
+        if (change || merged.length > 0) {
+            setDialog({ kind: "share", id, placement, change, merged });
+        } else void move(id, placement);
     }
 
-    async function move(id: string, placement: Placement, undoable = true) {
+    // `restoreRootIds`: undoing a move that merged share roots (S11).
+    async function move(
+        id: string,
+        placement: Placement,
+        undoable = true,
+        restoreRootIds: string[] = [],
+    ) {
         const note = byId.get(id);
         if (!note) return;
+        const merging = undoable
+            ? shareRootsMergedByMove(id, placement.parentId, byId)
+            : [];
         const from = { parentId: note.parentId, sortKey: note.sortKey };
         const where =
             placement.parentId === null
                 ? "Top level"
                 : (byId.get(placement.parentId)?.title ?? "");
         // Moved at once, so a dropped row doesn't jump back while it saves.
-        upsertTreeItem({ ...note, ...placement });
+        upsertTreeItem({
+            ...note,
+            ...placement,
+            isShareRoot: restoreRootIds.includes(id)
+                ? true
+                : note.isShareRoot && !merging.includes(id),
+        });
+        setShareRoots(
+            merging.filter((rootId) => rootId !== id),
+            false,
+        );
+        setShareRoots(
+            restoreRootIds.filter((rootId) => rootId !== id),
+            true,
+        );
         if (placement.parentId !== null) setOpen(placement.parentId, true);
         if (undoable) {
             focusNextRef.current = id;
             setFocusId(id);
         }
-        const result = await moveNote({ id, ...placement });
+        const result = await moveNote({
+            id,
+            ...placement,
+            restoreRootIds: undoable ? undefined : restoreRootIds,
+        });
         if (!result.ok) {
             upsertTreeItem(note);
+            setShareRoots(
+                merging.filter((rootId) => rootId !== id),
+                true,
+            );
+            setShareRoots(
+                restoreRootIds.filter((rootId) => rootId !== id),
+                false,
+            );
             showToast(
                 result.code === "cycle"
                     ? "A note can’t move inside itself."
@@ -483,14 +509,15 @@ export function NoteTree({
             );
             return;
         }
-        upsertTreeItem(result.data);
-        if (!undoable) {
-            setToast(null);
-            return;
-        }
-        // S09: undo puts it back where it was, public state included.
+        const { releasedRootIds } = result.data;
+        upsertTreeItem(result.data.note);
+        setShareRoots(releasedRootIds, false);
+        // An undo needs no toast of its own: its Undo hid the toast.
+        if (!undoable) return;
+        // S09: undo puts it back where it was, public state included, and
+        // makes merged share roots roots again.
         showToast(`Moved to ${where || "Untitled"}`, () => {
-            void move(id, from, false);
+            void move(id, from, false, releasedRootIds);
         });
     }
 
@@ -513,7 +540,7 @@ export function NoteTree({
         closeDialog();
         removeTreeItems(deletedIds);
         // An Undo still showing may be for a note that is gone now.
-        setToast(null);
+        hideToast();
         focusNextRef.current = next ?? rowAfterDelete(id);
         if (leaving) router.push(next === null ? "/notes" : notePath(next));
         return true;
@@ -1083,6 +1110,23 @@ export function NoteTree({
                                     >
                                         Move to…
                                     </MenuItem>
+                                    <MenuItem
+                                        icon={Globe}
+                                        onClick={() =>
+                                            menuAction(() => {
+                                                // S11: the note opens with
+                                                // its header popover.
+                                                if (menuNote.id !== currentId) {
+                                                    router.push(
+                                                        notePath(menuNote.id),
+                                                    );
+                                                }
+                                                setShareOpenFor(menuNote.id);
+                                            })
+                                        }
+                                    >
+                                        Share…
+                                    </MenuItem>
                                     {notes.some(
                                         (n) => n.parentId === menuNote.id,
                                     ) && (
@@ -1154,8 +1198,8 @@ export function NoteTree({
                 <ShareChangeDialog
                     key={dialog.id}
                     note={dialogNote}
-                    publish={dialog.publish}
-                    because={dialog.because}
+                    change={dialog.change}
+                    merged={dialog.merged}
                     onMove={() => {
                         closeDialog();
                         void move(dialogNote.id, dialog.placement);
@@ -1164,27 +1208,6 @@ export function NoteTree({
                     {...dialogProps}
                 />
             )}
-
-            {/* Stays mounted so screen readers announce each message. */}
-            <div role="status">
-                {toast && (
-                    <div
-                        key={toast.key}
-                        className="fixed bottom-6 left-[calc(50%+146px)] z-50 flex -translate-x-1/2 items-center gap-4 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow)"
-                    >
-                        {toast.message}
-                        {toast.undo && (
-                            <button
-                                type="button"
-                                onClick={toast.undo}
-                                className={`cursor-pointer font-semibold text-(--toast-action) ${focusRing}`}
-                            >
-                                Undo
-                            </button>
-                        )}
-                    </div>
-                )}
-            </div>
         </>
     );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Globe, MoreHorizontal } from "lucide-react";
+import { CircleAlert, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -15,7 +15,6 @@ import {
 import { renderMarkdown } from "@/lib/markdown";
 import { defaultNoteTitle } from "@/lib/note-title";
 import { createPeek, PEEK_KEY, type Peek } from "@/lib/peek";
-import { isNotePublic } from "@/lib/share";
 import {
     clearUnsaved,
     keepUnsaved,
@@ -24,6 +23,7 @@ import {
 
 import { MarkdownEditor } from "./markdown-editor";
 import { useNotes } from "./notes-context";
+import { ShareButton } from "./share-popover";
 import prose from "./prose.module.css";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -509,32 +509,6 @@ function ModeButton({
             className={`h-[26px] cursor-pointer rounded-md px-2.5 text-[13px] font-medium text-(--muted-foreground) aria-pressed:bg-(--card) aria-pressed:text-(--foreground) aria-pressed:shadow-[0_1px_2px_rgba(28,27,25,0.12)] ${focusRing}`}
         >
             {children}
-        </button>
-    );
-}
-
-/** "Public" while the note is on the public site (spec 5.1), else "Share". */
-function ShareButton({ id }: { id: string }) {
-    const { tree, publicPagesEnabled } = useNotes();
-    const isPublic =
-        tree !== null &&
-        isNotePublic(
-            id,
-            new Map(tree.map((item) => [item.id, item])),
-            publicPagesEnabled,
-        );
-    // The share popover (S11) is not built yet.
-    return (
-        <button
-            type="button"
-            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold ${
-                isPublic
-                    ? "border-transparent bg-(--selected) text-(--selected-foreground)"
-                    : "border-(--border) bg-(--card) text-(--foreground)"
-            } ${focusRing}`}
-        >
-            {isPublic && <Globe size={14} />}
-            {isPublic ? "Public" : "Share"}
         </button>
     );
 }

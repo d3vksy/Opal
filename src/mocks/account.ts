@@ -21,3 +21,26 @@ export const mockTakenUsernames: ReadonlySet<string> = new Set([
 
 /** Simulated network latency, so loading states are visible. */
 export const mockLatencyMs = 400;
+
+const PUBLIC_OFF_KEY = "opal:mock-publicoff";
+
+/**
+ * Dev switch for S11: ?mock=publicoff acts as if "Public pages on" were
+ * turned off, in this tab; ?mock=publicon turns that off again.
+ */
+export function mockPublicPagesOff(): boolean {
+    try {
+        const modes = (
+            new URLSearchParams(window.location.search).get("mock") ?? ""
+        ).split(",");
+        if (modes.includes("publicoff")) {
+            window.sessionStorage.setItem(PUBLIC_OFF_KEY, "1");
+        }
+        if (modes.includes("publicon")) {
+            window.sessionStorage.removeItem(PUBLIC_OFF_KEY);
+        }
+        return window.sessionStorage.getItem(PUBLIC_OFF_KEY) === "1";
+    } catch {
+        return false;
+    }
+}
