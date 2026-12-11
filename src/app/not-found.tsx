@@ -1,11 +1,6 @@
-import Link from "next/link";
+import { NotFoundView } from "./not-found-view";
 
 // S13
 export default function NotFound() {
-    return (
-        <main>
-            <h1>Page not found</h1>
-            <Link href="/login">Go to Opal</Link>
-        </main>
-    );
+    return <NotFoundView />;
 }
