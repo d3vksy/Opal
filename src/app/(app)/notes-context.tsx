@@ -1,8 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, use, useEffect, useRef, useState } from "react";
+import {
+    createContext,
+    use,
+    useEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 
+import { publicPagesSwitchedOff } from "@/lib/data/account";
 import {
     getNoteTree,
     toTreeItem,
@@ -16,6 +24,8 @@ type NotesContextValue = {
     loadFailed: boolean;
     /** Puts a created or changed note into the tree (data-layer result). */
     upsertTreeItem: (item: NoteTreeItem) => void;
+    /** Sets whether notes are share roots (a merge or its undo, S11). */
+    setShareRoots: (ids: readonly string[], isShareRoot: boolean) => void;
     /** Takes notes deleted here out of the tree. */
     removeTreeItems: (ids: readonly string[]) => void;
     /** Whether the note was deleted here (its editor stops saving). */
@@ -35,7 +45,35 @@ type NotesContextValue = {
     takeRenames: (id: string, rename: (title: string) => void) => () => void;
     /** The owner's "Public pages on" setting (spec 5.1). */
     publicPagesEnabled: boolean;
+    /** The owner's username, for public URLs. */
+    username: string;
+    /** The note whose share popover (S11) is open, or null. */
+    shareOpenFor: string | null;
+    setShareOpenFor: React.Dispatch<React.SetStateAction<string | null>>;
+    /** Shows a message at the bottom for 5s, with Undo when given. */
+    showToast: (message: string, undo?: () => void) => void;
+    hideToast: () => void;
 };
+
+const TOAST_MS = 5000;
+// Matches the toast's leave transition (duration-140).
+const TOAST_LEAVE_MS = 140;
+
+type Toast = { key: number; message: string; undo?: () => void };
+
+// Replaces the toast: the one on screen leaves first, then `next` (if any)
+// comes in. With nothing on screen, `next` comes in at once.
+function leave(next: Toast | null) {
+    return ({ shown }: { shown: Toast | null }) =>
+        shown ? { shown, next } : { shown: next, next: undefined };
+}
+
+const focusRing =
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
+
+// The ?mock=publicoff switch is read in the browser only; it never changes
+// while the page is open.
+const subscribeNever = () => () => {};
 
 const NotesContext = createContext<NotesContextValue | null>(null);
 
@@ -50,12 +88,53 @@ function bySortKey(a: NoteTreeItem, b: NoteTreeItem) {
 }
 
 export function NotesProvider({
-    publicPagesEnabled,
+    publicPagesEnabled: publicPagesSetting,
+    username,
     children,
 }: {
     publicPagesEnabled: boolean;
+    username: string;
     children: React.ReactNode;
 }) {
+    const switchedOff = useSyncExternalStore(
+        subscribeNever,
+        publicPagesSwitchedOff,
+        () => false,
+    );
+    const publicPagesEnabled = publicPagesSetting && !switchedOff;
+    const [shareOpenFor, setShareOpenFor] = useState<string | null>(null);
+    // The toast on screen, and the one to show once it has left: a new
+    // toast waits for the old one to slide out, so they never overlap.
+    const [toasts, setToasts] = useState<{
+        shown: Toast | null;
+        next: Toast | null | undefined;
+    }>({ shown: null, next: undefined });
+    const toast = toasts.shown;
+    const leaving = toasts.next !== undefined;
+    const toastKey = useRef(0);
+    useEffect(() => {
+        if (!toast || leaving) return;
+        const timer = setTimeout(() => setToasts(leave(null)), TOAST_MS);
+        return () => clearTimeout(timer);
+    }, [toast, leaving]);
+    useEffect(() => {
+        if (!leaving) return;
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const timer = setTimeout(
+            () =>
+                setToasts(({ next }) => ({
+                    shown: next ?? null,
+                    next: undefined,
+                })),
+            reduced ? 0 : TOAST_LEAVE_MS,
+        );
+        return () => clearTimeout(timer);
+    }, [leaving]);
+    function showToast(message: string, undo?: () => void) {
+        toastKey.current += 1;
+        setToasts(leave({ key: toastKey.current, message, undo }));
+    }
+
     const router = useRouter();
     const [tree, setTree] = useState<NoteTreeItem[] | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -100,6 +179,18 @@ export function NotesProvider({
                 ? items
                 : [...items.filter((i) => i.id !== item.id), item].sort(
                       bySortKey,
+                  ),
+        );
+    }
+
+    function setShareRoots(ids: readonly string[], isShareRoot: boolean) {
+        if (ids.length === 0) return;
+        const changed = new Set(ids);
+        setTree((items) =>
+            items === null
+                ? items
+                : items.map((i) =>
+                      changed.has(i.id) ? { ...i, isShareRoot } : i,
                   ),
         );
     }
@@ -152,6 +243,7 @@ export function NotesProvider({
                 tree,
                 loadFailed,
                 upsertTreeItem,
+                setShareRoots,
                 removeTreeItems,
                 wasDeleted: (id) => deletedRef.current.has(id),
                 draftKey: draft.key,
@@ -160,9 +252,41 @@ export function NotesProvider({
                 renameNote,
                 takeRenames,
                 publicPagesEnabled,
+                username,
+                shareOpenFor,
+                setShareOpenFor,
+                showToast,
+                hideToast: () => setToasts(leave(null)),
             }}
         >
             {children}
+            {/* Stays mounted so screen readers announce each message. */}
+            <div role="status">
+                {toast && (
+                    <div
+                        key={toast.key}
+                        inert={leaving}
+                        data-leaving={leaving || undefined}
+                        className="fixed bottom-6 left-[calc(50%+146px)] z-50 flex -translate-x-1/2 items-center gap-4 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow) transition-[opacity,translate] duration-180 ease-out data-leaving:duration-140 data-leaving:ease-in motion-safe:data-leaving:translate-y-1 motion-safe:data-leaving:opacity-0 motion-reduce:transition-none starting:translate-y-2 starting:opacity-0"
+                    >
+                        {toast.message}
+                        {toast.undo && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    // Leaves at once: a second click
+                                    // can't undo twice.
+                                    setToasts(leave(null));
+                                    toast.undo?.();
+                                }}
+                                className={`cursor-pointer font-semibold text-(--toast-action) ${focusRing}`}
+                            >
+                                Undo
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
         </NotesContext>
     );
 }

@@ -22,6 +22,10 @@
     --shadow: 0 12px 32px rgba(28, 27, 25, 0.14);
     --overlay: rgba(28, 27, 25, 0.32);
     --toast-action: #9fe3d3;
+    /* "Copied" (S11): text 5.59:1 on its background, 6.15:1 on white. */
+    --success: #15703d;
+    --success-bg: #ecf7ef;
+    --success-border: #8fd1a6;
     color-scheme: light;
 }
 
@@ -47,6 +51,10 @@
         --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
         --overlay: rgba(0, 0, 0, 0.55);
         --toast-action: #0b5f59;
+        /* Text 9.21:1 on its background. */
+        --success: #6fdc95;
+        --success-bg: #16271c;
+        --success-border: #2f6b45;
         color-scheme: dark;
     }
 }
