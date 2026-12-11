@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import {
     createContext,
     use,
+    useCallback,
     useEffect,
     useRef,
     useState,
@@ -43,6 +44,13 @@ type NotesContextValue = {
     renameNote: (id: string, title: string) => Promise<boolean>;
     /** The editor of `id` takes renames for it until the returned cleanup. */
     takeRenames: (id: string, rename: (title: string) => void) => () => void;
+    /**
+     * Puts the keyboard focus in the editor of `id`: now when it is open,
+     * else once it opens (S14 search).
+     */
+    focusEditor: (id: string) => void;
+    /** The editor of `id` takes focus requests until the returned cleanup. */
+    takeEditorFocus: (id: string, focus: () => void) => () => void;
     /** The owner's "Public pages on" setting (spec 5.1). */
     publicPagesEnabled: boolean;
     /** The owner's username, for public URLs. */
@@ -56,6 +64,7 @@ type NotesContextValue = {
 };
 
 const TOAST_MS = 5000;
+const PENDING_FOCUS_MS = 5000;
 // Matches the toast's leave transition (duration-140).
 const TOAST_LEAVE_MS = 140;
 
@@ -143,6 +152,10 @@ export function NotesProvider({
         parentId: null as string | null,
     });
     const renamersRef = useRef(new Map<string, (title: string) => void>());
+    const focusersRef = useRef(new Map<string, () => void>());
+    // A request for an editor not open yet, kept for a few seconds (it
+    // may fail to load, or another note may open first).
+    const pendingFocusRef = useRef<{ id: string; at: number } | null>(null);
     const deletedRef = useRef(new Set<string>());
     // Notes created or saved before the tree has loaded, merged in once it
     // arrives (the load may have read the store before they existed).
@@ -237,6 +250,26 @@ export function NotesProvider({
         };
     }
 
+    const focusEditor = useCallback((id: string) => {
+        const focus = focusersRef.current.get(id);
+        pendingFocusRef.current = focus ? null : { id, at: Date.now() };
+        focus?.();
+    }, []);
+
+    const takeEditorFocus = useCallback((id: string, focus: () => void) => {
+        focusersRef.current.set(id, focus);
+        const pending = pendingFocusRef.current;
+        pendingFocusRef.current = null;
+        if (pending?.id === id && Date.now() - pending.at < PENDING_FOCUS_MS) {
+            focus();
+        }
+        return () => {
+            if (focusersRef.current.get(id) === focus) {
+                focusersRef.current.delete(id);
+            }
+        };
+    }, []);
+
     return (
         <NotesContext
             value={{
@@ -251,6 +284,8 @@ export function NotesProvider({
                 startNewNote,
                 renameNote,
                 takeRenames,
+                focusEditor,
+                takeEditorFocus,
                 publicPagesEnabled,
                 username,
                 shareOpenFor,
