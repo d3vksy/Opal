@@ -1,6 +1,6 @@
 /* Auth shell variables (mockup auth-shell.css), shared by S02 and S06 and
    scoped to the auth screens; dark is the default and light follows the
-   system setting. */
+   theme on <html> (S16 Preferences, src/lib/theme.ts). */
 .root {
     color-scheme: dark;
     --page: #0f0f0e;
@@ -48,51 +48,49 @@
     --gh-icon-filter: none;
 }
 
-@media (prefers-color-scheme: light) {
-    .root {
-        color-scheme: light;
-        --page: #e9e6e0;
-        --panel: #ffffff;
-        --panel-fg: #1c1b19;
-        --panel-muted: #66625b;
-        --brand: #f4f1ea;
-        --brand-fg: #1c1b19;
-        --brand-muted: #4a4741;
-        --brand-line: #e4e1db;
-        --gh-bg: #1c1b19;
-        --gh-fg: #ffffff;
-        --gh-hover: #34322e;
-        --alert-bg: #fdf1ef;
-        --alert-line: #f3c7c0;
-        --alert-fg: #b42318;
-        --focus-ring: #0e7c74;
-        --field: #ffffff;
-        --field-line: #938e84;
-        --ok: #0e7c74;
-        --bad: #b42318;
-        --cta-bg: #1c1b19;
-        --cta-fg: #ffffff;
-        --cta-disabled-bg: #f1efeb;
-        --cta-disabled-fg: #a19c93;
-        --shell-shadow: 0 30px 80px rgba(28, 27, 25, 0.14);
-        --glow-top: radial-gradient(
-            55% 45% at 95% 95%,
-            rgba(95, 208, 181, 0.55),
+:global(html[data-theme="light"]) .root {
+    color-scheme: light;
+    --page: #e9e6e0;
+    --panel: #ffffff;
+    --panel-fg: #1c1b19;
+    --panel-muted: #66625b;
+    --brand: #f4f1ea;
+    --brand-fg: #1c1b19;
+    --brand-muted: #4a4741;
+    --brand-line: #e4e1db;
+    --gh-bg: #1c1b19;
+    --gh-fg: #ffffff;
+    --gh-hover: #34322e;
+    --alert-bg: #fdf1ef;
+    --alert-line: #f3c7c0;
+    --alert-fg: #b42318;
+    --focus-ring: #0e7c74;
+    --field: #ffffff;
+    --field-line: #938e84;
+    --ok: #0e7c74;
+    --bad: #b42318;
+    --cta-bg: #1c1b19;
+    --cta-fg: #ffffff;
+    --cta-disabled-bg: #f1efeb;
+    --cta-disabled-fg: #a19c93;
+    --shell-shadow: 0 30px 80px rgba(28, 27, 25, 0.14);
+    --glow-top: radial-gradient(
+        55% 45% at 95% 95%,
+        rgba(95, 208, 181, 0.55),
+        transparent 70%
+    );
+    --glow-bottom:
+        radial-gradient(
+            50% 45% at 10% 90%,
+            rgba(255, 168, 119, 0.5),
+            transparent 70%
+        ),
+        radial-gradient(
+            45% 40% at 70% 60%,
+            rgba(127, 169, 240, 0.45),
             transparent 70%
         );
-        --glow-bottom:
-            radial-gradient(
-                50% 45% at 10% 90%,
-                rgba(255, 168, 119, 0.5),
-                transparent 70%
-            ),
-            radial-gradient(
-                45% 40% at 70% 60%,
-                rgba(127, 169, 240, 0.45),
-                transparent 70%
-            );
-        --gh-icon-filter: invert(1);
-    }
+    --gh-icon-filter: invert(1);
 }
 
 .brandPanel {

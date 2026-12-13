@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import {
     createContext,
     use,
@@ -11,7 +12,7 @@ import {
     useSyncExternalStore,
 } from "react";
 
-import { publicPagesSwitchedOff } from "@/lib/data/account";
+import { publicPagesSwitchedOff, subscribeAccount } from "@/lib/data/account";
 import {
     getNoteTree,
     toTreeItem,
@@ -61,6 +62,11 @@ type NotesContextValue = {
     /** Shows a message at the bottom for 5s, with Undo when given. */
     showToast: (message: string, undo?: () => void) => void;
     hideToast: () => void;
+    /**
+     * Where the toast shows instead of the page's corner, or null: a modal
+     * dialog's own live region while it is open.
+     */
+    setToastHost: (host: HTMLElement | null) => void;
 };
 
 const TOAST_MS = 5000;
@@ -79,10 +85,6 @@ function leave(next: Toast | null) {
 
 const focusRing =
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
-
-// The ?mock=publicoff switch is read in the browser only; it never changes
-// while the page is open.
-const subscribeNever = () => () => {};
 
 const NotesContext = createContext<NotesContextValue | null>(null);
 
@@ -105,13 +107,16 @@ export function NotesProvider({
     username: string;
     children: React.ReactNode;
 }) {
+    // "Public pages on" (S16-U) lives in the browser for now; Settings
+    // changes it while the page is open.
     const switchedOff = useSyncExternalStore(
-        subscribeNever,
+        subscribeAccount,
         publicPagesSwitchedOff,
         () => false,
     );
     const publicPagesEnabled = publicPagesSetting && !switchedOff;
     const [shareOpenFor, setShareOpenFor] = useState<string | null>(null);
+    const [toastHost, setToastHost] = useState<HTMLElement | null>(null);
     // The toast on screen, and the one to show once it has left: a new
     // toast waits for the old one to slide out, so they never overlap.
     const [toasts, setToasts] = useState<{
@@ -270,6 +275,31 @@ export function NotesProvider({
         };
     }, []);
 
+    const toastNode = toast && (
+        <div
+            key={toast.key}
+            inert={leaving}
+            data-leaving={leaving || undefined}
+            className={`fixed bottom-6 z-50 flex ${toastHost === null ? "left-[calc(50%+146px)]" : "left-1/2"} -translate-x-1/2 items-center gap-4 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow) transition-[opacity,translate] duration-180 ease-out data-leaving:duration-140 data-leaving:ease-in motion-safe:data-leaving:translate-y-1 motion-safe:data-leaving:opacity-0 motion-reduce:transition-none starting:translate-y-2 starting:opacity-0`}
+        >
+            {toast.message}
+            {toast.undo && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        // Leaves at once: a second click
+                        // can't undo twice.
+                        setToasts(leave(null));
+                        toast.undo?.();
+                    }}
+                    className={`cursor-pointer font-semibold text-(--toast-action) ${focusRing}`}
+                >
+                    Undo
+                </button>
+            )}
+        </div>
+    );
+
     return (
         <NotesContext
             value={{
@@ -292,36 +322,15 @@ export function NotesProvider({
                 setShareOpenFor,
                 showToast,
                 hideToast: () => setToasts(leave(null)),
+                setToastHost,
             }}
         >
             {children}
-            {/* Stays mounted so screen readers announce each message. */}
-            <div role="status">
-                {toast && (
-                    <div
-                        key={toast.key}
-                        inert={leaving}
-                        data-leaving={leaving || undefined}
-                        className="fixed bottom-6 left-[calc(50%+146px)] z-50 flex -translate-x-1/2 items-center gap-4 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow) transition-[opacity,translate] duration-180 ease-out data-leaving:duration-140 data-leaving:ease-in motion-safe:data-leaving:translate-y-1 motion-safe:data-leaving:opacity-0 motion-reduce:transition-none starting:translate-y-2 starting:opacity-0"
-                    >
-                        {toast.message}
-                        {toast.undo && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    // Leaves at once: a second click
-                                    // can't undo twice.
-                                    setToasts(leave(null));
-                                    toast.undo?.();
-                                }}
-                                className={`cursor-pointer font-semibold text-(--toast-action) ${focusRing}`}
-                            >
-                                Undo
-                            </button>
-                        )}
-                    </div>
-                )}
-            </div>
+            {/* Stays mounted so screen readers announce each message. A
+                modal dialog (Settings) hosts the toast inside itself while
+                open, where it can be reached; the page behind is inert. */}
+            <div role="status">{toastHost === null && toastNode}</div>
+            {toastHost !== null && createPortal(toastNode, toastHost)}
         </NotesContext>
     );
 }

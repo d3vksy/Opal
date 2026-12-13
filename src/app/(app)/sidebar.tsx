@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Plus, Search, Settings, X } from "lucide-react";
+import { FileText, Plus, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -15,6 +15,7 @@ import { isWithin, resolveFocus } from "@/lib/tree";
 import { noteIdFromPath } from "./note-path";
 import { FocusBar, NoteTree, ShareMark } from "./note-tree";
 import { useNotes } from "./notes-context";
+import { SettingsMenu } from "./settings";
 
 const focusRing =
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
@@ -373,14 +374,7 @@ export function Sidebar({ user }: { user: CurrentUser }) {
                     )}
                     <b>{user.githubLogin}</b>
                 </div>
-                {/* The settings menu (S15) is not built yet. */}
-                <button
-                    type="button"
-                    aria-label="Settings"
-                    className={`grid size-8 cursor-pointer place-items-center rounded-lg text-(--muted-foreground) hover:bg-(--muted) hover:text-(--foreground) ${focusRing}`}
-                >
-                    <Settings size={18} />
-                </button>
+                <SettingsMenu container={container} />
             </div>
         </aside>
     );
