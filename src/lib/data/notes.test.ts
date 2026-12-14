@@ -27,6 +27,7 @@ vi.mock("./session", () => ({
     endSession: async () => {
         session.ended += 1;
     },
+    refreshSession: async () => {},
 }));
 // Cache tags the actions revalidate (the public pages' cache).
 const revalidated = vi.hoisted(() => [] as string[]);
@@ -618,7 +619,10 @@ describe("public pages (S01)", () => {
         if (!created.ok) throw new Error("create failed");
         await notes.updateNote({ id: created.data.id, content: "x" });
         await notes.publishNote({ id: created.data.id });
-        await account.setPublicEnabled({ enabled: false });
+        expect(await account.setPublicEnabled({ enabled: false })).toEqual({
+            ok: true,
+            data: { enabled: false },
+        });
         expect(revalidated).toEqual(Array(4).fill("public-pages:d3vksy"));
         // A failed change revalidates nothing.
         await notes.updateNote({ id: N.opal, content: "x" });
