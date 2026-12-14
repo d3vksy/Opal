@@ -444,7 +444,7 @@ export function NoteEditor({
                             aria-label="Note title"
                             // A new note starts with the cursor in the title.
                             autoFocus={note === null}
-                            className="mb-5 block w-full border-0 bg-transparent p-0 text-[36px] leading-[1.2] font-bold tracking-[-0.02em] text-(--foreground) caret-(--accent) outline-none placeholder:text-(--muted-foreground) placeholder:opacity-70"
+                            className="mb-5 block w-full border-0 bg-transparent p-0 text-[36px] leading-[1.2] font-bold tracking-[-0.02em] text-(--foreground) caret-(--accent) outline-none placeholder:text-(--muted-foreground)"
                         />
                         <MarkdownEditor
                             initialValue={start.content}
