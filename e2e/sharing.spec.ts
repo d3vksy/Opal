@@ -74,8 +74,16 @@ test("answers 404 for every public page once they are switched off", async ({
     await page.getByRole("menuitem", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Public pages" }).click();
     const toggle = page.getByRole("switch", { name: "Public pages on" });
+    // The switch flips at once; the setting is saved by a server action.
+    const saved = page.waitForResponse((r) => r.request().method() === "POST");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await saved;
+
+    // A reload reads the setting from the refreshed session cookie cache.
+    await page.reload();
+    await page.getByRole("button", { name: "Public" }).click();
+    await expect(page.getByText(/Public pages are off/)).toBeVisible();
 
     const { visitor, response } = await visit(browser, path);
     expect(response?.status()).toBe(404);

@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { user } from "@/db/schema";
 
 import type { DataResult } from "./notes";
-import { endSession, requireOwner } from "./session";
+import { endSession, refreshSession, requireOwner } from "./session";
 
 /** What Settings > Account shows (S16). */
 export type Account = {
@@ -57,6 +57,7 @@ export async function setPublicEnabled(
         .update(user)
         .set({ publicEnabled: parsed.data.enabled })
         .where(eq(user.id, owner.id));
+    await refreshSession();
     return { ok: true, data: parsed.data };
 }
 
