@@ -6,6 +6,7 @@
 // owner's user row first, so slugs and the slug history stay consistent.
 // Call these through lib/data/notes.ts, which turns failures into results.
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 
 import { db } from "@/db";
@@ -38,7 +39,8 @@ import {
     type TreeNote,
     type Tx,
 } from "./note-rows";
-import { requireOwner } from "./session";
+import { publicPagesTag } from "./public-pages";
+import { requireOwner, type Owner } from "./session";
 import type {
     DataErrorCode,
     DataResult,
@@ -72,10 +74,11 @@ function notFound(): { ok: false; code: DataErrorCode } {
  * changed. Nothing is saved when it returns a failure.
  */
 async function mutate<T>(
-    ownerId: string,
+    owner: Owner,
     change: (state: TreeState) => DataResult<T>,
 ): Promise<DataResult<T>> {
-    return db.transaction(async (tx) => {
+    const ownerId = owner.id;
+    const result = await db.transaction(async (tx) => {
         await tx.execute(
             sql`select 1 from ${user} where ${user.id} = ${ownerId} for update`,
         );
@@ -91,6 +94,17 @@ async function mutate<T>(
         await saveHistory(tx, ownerId, history, state.history);
         return result;
     });
+    if (result.ok) publicPagesChanged(owner);
+    return result;
+}
+
+/**
+ * The owner's cached public pages (app/u/…/page.tsx) are out of date.
+ * Visitors get the old page once more while it is rebuilt; the proxy's
+ * own database check keeps anything taken off the site at 404.
+ */
+function publicPagesChanged(owner: Owner) {
+    revalidateTag(publicPagesTag(owner.username), "max");
 }
 
 const treeFields = [
@@ -283,7 +297,7 @@ export async function createNote(input: unknown): Promise<DataResult<Note>> {
     const parsed = createInput.safeParse(input);
     if (!parsed.success) return notFound();
     const { parentId: parent = null, sortKey: key, ...fields } = parsed.data;
-    return mutate(owner.id, (state) => {
+    return mutate(owner, (state) => {
         // The parent may have been deleted while the draft was open.
         if (parent !== null && !state.notes.some((n) => n.id === parent)) {
             return notFound();
@@ -332,7 +346,7 @@ export async function updateNote(input: unknown): Promise<DataResult<Note>> {
     const { id: noteId, title: newTitle, content: body } = parsed.data;
     const now = new Date();
     if (newTitle !== undefined) {
-        const renamed = await mutate(owner.id, (state) => {
+        const renamed = await mutate(owner, (state) => {
             const note = state.notes.find((n) => n.id === noteId);
             if (!note) return notFound();
             trackingPaths(state, false, () => {
@@ -350,6 +364,7 @@ export async function updateNote(input: unknown): Promise<DataResult<Note>> {
             .where(and(eq(notes.ownerId, owner.id), eq(notes.id, noteId)))
             .returning({ id: notes.id });
         if (updated.length === 0) return notFound();
+        publicPagesChanged(owner);
     }
     return getNote(noteId);
 }
@@ -374,7 +389,7 @@ export async function moveNote(
     const parsed = moveInput.safeParse(input);
     if (!parsed.success) return notFound();
     const { id: noteId, parentId: parent, restoreRootIds } = parsed.data;
-    return mutate(owner.id, (state) => {
+    return mutate(owner, (state) => {
         const note = state.notes.find((n) => n.id === noteId);
         if (!note) return notFound();
         const byId = new Map(state.notes.map((n) => [n.id, n]));
@@ -418,7 +433,7 @@ export async function deleteNote(
     const owner = await requireOwner();
     const parsed = z.object({ id }).safeParse(input);
     if (!parsed.success) return notFound();
-    return mutate(owner.id, (state) => {
+    return mutate(owner, (state) => {
         if (!state.notes.some((n) => n.id === parsed.data.id)) {
             return notFound();
         }
@@ -434,7 +449,7 @@ export async function setPinned(
     const owner = await requireOwner();
     const parsed = z.object({ id, pinned: z.boolean() }).safeParse(input);
     if (!parsed.success) return notFound();
-    return mutate(owner.id, (state) => {
+    return mutate(owner, (state) => {
         const note = state.notes.find((n) => n.id === parsed.data.id);
         if (!note) return notFound();
         if (parsed.data.pinned !== (note.pinnedAt !== null)) {
@@ -487,7 +502,7 @@ async function changeShare(
     const owner = await requireOwner();
     const parsed = id.safeParse(input);
     if (!parsed.success) return notFound();
-    return mutate(owner.id, (state) => {
+    return mutate(owner, (state) => {
         const note = state.notes.find((n) => n.id === parsed.data);
         if (!note) return notFound();
         const byId = new Map(state.notes.map((n) => [n.id, n]));

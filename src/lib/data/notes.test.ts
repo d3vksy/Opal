@@ -27,6 +27,12 @@ vi.mock("./session", () => ({
     endSession: async () => {
         session.ended += 1;
     },
+    refreshSession: async () => {},
+}));
+// Cache tags the actions revalidate (the public pages' cache).
+const revalidated = vi.hoisted(() => [] as string[]);
+vi.mock("next/cache", () => ({
+    revalidateTag: (tag: string) => void revalidated.push(tag),
 }));
 vi.mock("@/lib/auth-client", () => ({
     authClient: { signOut: async () => ({ data: { success: true } }) },
@@ -151,6 +157,7 @@ async function flags() {
 const missing = { ok: false, code: "not_found" } as const;
 
 beforeEach(async () => {
+    revalidated.length = 0;
     vi.stubGlobal("window", {
         localStorage: memoryStorage(),
         sessionStorage: memoryStorage(),
@@ -605,6 +612,21 @@ describe("public pages (S01)", () => {
         expect(await page("opal")).toEqual(missing);
         await account.setPublicEnabled({ enabled: true });
         expect((await page("opal")).ok).toBe(true);
+    });
+
+    it("marks the owner's cached public pages out of date on each change", async () => {
+        const created = await notes.createNote({ title: "Draft" });
+        if (!created.ok) throw new Error("create failed");
+        await notes.updateNote({ id: created.data.id, content: "x" });
+        await notes.publishNote({ id: created.data.id });
+        expect(await account.setPublicEnabled({ enabled: false })).toEqual({
+            ok: true,
+            data: { enabled: false },
+        });
+        expect(revalidated).toEqual(Array(4).fill("public-pages:d3vksy"));
+        // A failed change revalidates nothing.
+        await notes.updateNote({ id: N.opal, content: "x" });
+        expect(revalidated).toHaveLength(4);
     });
 
     it("redirects the old path of a renamed note, and the notes inside it", async () => {

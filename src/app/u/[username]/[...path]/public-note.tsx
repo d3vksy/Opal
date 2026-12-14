@@ -1,5 +1,5 @@
-import { Pencil } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import type { PublicTreeItem } from "@/lib/data/notes";
 import type { PublicNotePage } from "@/lib/data/public-pages";
@@ -13,10 +13,11 @@ import { focusRing, href } from "./links";
 /** The public page of a note (S01), rendered on the server. */
 export function PublicNote({
     page,
-    viewerIsOwner,
+    edit,
 }: {
     page: PublicNotePage;
-    viewerIsOwner: boolean;
+    /** The owner's Edit link, read per request (EditLink in page.tsx). */
+    edit: ReactNode;
 }) {
     const { note, tree, owner } = page;
     const username = owner.username;
@@ -73,6 +74,7 @@ export function PublicNote({
                                         ) : (
                                             <Link
                                                 href={href(username, to)}
+                                                prefetch
                                                 className={`text-(--muted-foreground) hover:underline ${focusRing}`}
                                             >
                                                 {segment}
@@ -82,15 +84,7 @@ export function PublicNote({
                                 );
                             })}
                         </nav>
-                        {viewerIsOwner && (
-                            <Link
-                                href={`/notes/${encodeURIComponent(note.id)}`}
-                                className={`inline-flex h-7 flex-none items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-(--muted-foreground) hover:bg-(--muted) hover:text-(--foreground) ${focusRing}`}
-                            >
-                                <Pencil size={14} aria-hidden="true" />
-                                Edit
-                            </Link>
-                        )}
+                        {edit}
                     </div>
                     <h1 className="mt-2.5 mb-6 text-[28px] leading-[1.3] font-bold tracking-[-0.02em]">
                         {note.title || "Untitled"}
@@ -151,6 +145,7 @@ function PagerLink({
     return (
         <Link
             href={href(username, item.path)}
+            prefetch
             className={`rounded-[10px] border border-(--border) bg-(--card) px-3.5 py-3 text-(--foreground) ${label === "Next" ? "col-start-2 text-right" : ""} ${focusRing}`}
         >
             <small className="block text-xs text-(--muted-foreground)">

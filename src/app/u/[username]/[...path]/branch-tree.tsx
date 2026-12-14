@@ -66,6 +66,7 @@ export function BranchTree({
                 >
                     <Link
                         href={href(username, item.path)}
+                        prefetch
                         aria-current={current ? "page" : undefined}
                         className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 leading-[1.35] ${focusRing}`}
                     >

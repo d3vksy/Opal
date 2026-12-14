@@ -1,13 +1,21 @@
+import { Pencil } from "lucide-react";
 import type { Metadata } from "next";
+import { cacheLife, cacheTag } from "next/cache";
+import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { cache, Suspense } from "react";
+import { connection } from "next/server";
+import { Suspense } from "react";
 
-import { findPublicPage } from "@/lib/data/public-pages";
+import {
+    findPublicPage,
+    publicPagesTag,
+    type PublicNotePage,
+} from "@/lib/data/public-pages";
 import { getSessionUser } from "@/lib/data/session";
 import { markdownExcerpt } from "@/lib/markdown";
 import { decodeSegment } from "@/lib/public-path";
 
-import { href } from "./links";
+import { focusRing, href } from "./links";
 import { PublicNote } from "./public-note";
 
 // Served publicly as /@{username}/{path...} via the rewrite in next.config.ts.
@@ -17,25 +25,36 @@ import { PublicNote } from "./public-note";
 
 type Params = Promise<{ username: string; path: string[] }>;
 
-// Read once per request, for both the metadata and the page. The path is
-// a JSON array so cache() can compare it.
-const find = cache(async (username: string, pathJson: string) => {
-    const target = await findPublicPage(username, JSON.parse(pathJson));
-    return target.kind === "note"
-        ? { ...target, page: await target.resolve() }
-        : target;
-});
+type CachedPage =
+    | { kind: "note"; page: PublicNotePage }
+    | { kind: "redirect"; username: string; path: string }
+    | { kind: "not_found" };
+
+// Cached across requests and instances (O13), so links can prefetch the
+// whole page and a click shows it at once. Every note or account change
+// revalidates the owner's tag (lib/data/notes-actions.ts,
+// account-actions.ts). The proxy still checks each request against the
+// database, so a page taken off the site answers 404 straight away.
+async function readPage(username: string, path: string[]): Promise<CachedPage> {
+    "use cache: remote";
+    cacheLife("default");
+    cacheTag(publicPagesTag(username));
+    const target = await findPublicPage(username, path);
+    if (target.kind !== "note") return target;
+    const page = await target.resolve();
+    return page ? { kind: "note", page } : { kind: "not_found" };
+}
 
 async function load(params: Params) {
     const { username, path } = await params;
-    const target = await find(
+    const target = await readPage(
         decodeSegment(username),
-        JSON.stringify(path.map(decodeSegment)),
+        path.map(decodeSegment),
     );
     if (target.kind === "redirect") {
         permanentRedirect(href(target.username, target.path));
     }
-    if (target.kind !== "note" || !target.page) notFound();
+    if (target.kind !== "note") notFound();
     return target.page;
 }
 
@@ -62,17 +81,40 @@ export async function generateMetadata({
     };
 }
 
-async function PublicNoteContent({ params }: { params: Params }) {
-    const page = await load(params);
+/**
+ * Edit, for the owner only: read per request, outside the cache and the
+ * prefetch (the session check reads the clock).
+ */
+async function EditLink({ page }: { page: PublicNotePage }) {
+    await connection();
     const viewer = await getSessionUser();
+    if (viewer?.id !== page.owner.id) return null;
     return (
-        <PublicNote page={page} viewerIsOwner={viewer?.id === page.owner.id} />
+        <Link
+            href={`/notes/${encodeURIComponent(page.note.id)}`}
+            className={`inline-flex h-7 flex-none items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-(--muted-foreground) hover:bg-(--muted) hover:text-(--foreground) ${focusRing}`}
+        >
+            <Pencil size={14} aria-hidden="true" />
+            Edit
+        </Link>
     );
 }
 
-export default function PublicNotePage({
-    params,
-}: PageProps<"/u/[username]/[...path]">) {
+async function PublicNoteContent({ params }: { params: Params }) {
+    const page = await load(params);
+    return (
+        <PublicNote
+            page={page}
+            edit={
+                <Suspense fallback={null}>
+                    <EditLink page={page} />
+                </Suspense>
+            }
+        />
+    );
+}
+
+export default function Page({ params }: PageProps<"/u/[username]/[...path]">) {
     return (
         <Suspense fallback={null}>
             <PublicNoteContent params={params} />
