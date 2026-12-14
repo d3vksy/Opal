@@ -37,6 +37,10 @@ export const auth = betterAuth({
             },
         },
     },
+    // The session and user ride in a signed cookie for 5 minutes, so most
+    // requests skip the database. Actions that change the user's own
+    // fields call refreshSession (data/session.ts) to rewrite it.
+    session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
     // Users change nothing about their account through Better Auth: the
     // GitHub profile and Opal's own actions set every field.
     disabledPaths: ["/update-user"],

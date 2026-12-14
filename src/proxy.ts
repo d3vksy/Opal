@@ -44,15 +44,25 @@ export async function proxy(request: NextRequest) {
         return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
     }
 
-    const session = await auth.api.getSession({ headers: request.headers });
+    const { headers: authHeaders, response: session } =
+        await auth.api.getSession({
+            headers: request.headers,
+            returnHeaders: true,
+        });
     const target = authRedirect(
         pathname,
         search,
         session ? { username: session.user.username ?? null } : null,
     );
-    return target
+    const response = target
         ? NextResponse.redirect(new URL(target, request.url))
         : NextResponse.next();
+    // A session read from the database comes back with a fresh cookie
+    // cache (lib/auth.ts); pages and actions can't set it, so pass it on.
+    for (const cookie of authHeaders.getSetCookie()) {
+        response.headers.append("set-cookie", cookie);
+    }
+    return response;
 }
 
 export const config = {

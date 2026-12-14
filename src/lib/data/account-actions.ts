@@ -9,7 +9,7 @@ import { user } from "@/db/schema";
 
 import type { DataResult } from "./notes";
 import { publicPagesTag } from "./public-pages";
-import { endSession, requireOwner } from "./session";
+import { endSession, refreshSession, requireOwner } from "./session";
 
 /** What Settings > Account shows (S16). */
 export type Account = {
@@ -60,6 +60,7 @@ export async function setPublicEnabled(
         .set({ publicEnabled: parsed.data.enabled })
         .where(eq(user.id, owner.id));
     revalidateTag(publicPagesTag(owner.username), "max");
+    await refreshSession();
     return { ok: true, data: parsed.data };
 }
 
