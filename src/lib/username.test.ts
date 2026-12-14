@@ -53,7 +53,7 @@ describe("usernameProblem", () => {
 });
 
 describe("isReservedUsername", () => {
-    it.each(["login", "signup", "settings", "api", "admin", "new"])(
+    it.each(["login", "signup", "settings", "api", "admin", "opal", "support"])(
         "reserves %s",
         (name) => {
             expect(isReservedUsername(name)).toBe(true);
