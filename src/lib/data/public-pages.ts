@@ -29,6 +29,14 @@ export type PublicTarget =
 
 const NOT_FOUND = { kind: "not_found" } as const;
 
+/**
+ * The cache tag of one user's public pages (the page's readPage). Any
+ * change to their notes or account revalidates it.
+ */
+export function publicPagesTag(username: string): string {
+    return `public-pages:${username.toLowerCase()}`;
+}
+
 export async function findPublicPage(
     username: string,
     path: readonly string[],
