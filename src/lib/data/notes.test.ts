@@ -34,6 +34,7 @@ vi.mock("@/lib/auth-client", () => ({
 
 import * as account from "./account";
 import * as notes from "./notes";
+import { findPublicPage } from "./public-pages";
 
 function memoryStorage() {
     const items = new Map<string, string>();
@@ -147,7 +148,7 @@ async function flags() {
     };
 }
 
-const missing = { ok: false, code: "not_found" };
+const missing = { ok: false, code: "not_found" } as const;
 
 beforeEach(async () => {
     vi.stubGlobal("window", {
@@ -557,8 +558,21 @@ describe("merging share roots (S11)", () => {
 });
 
 describe("public pages (S01)", () => {
-    const page = (path: string, username = "d3vksy") =>
-        notes.getPublicNote({ username, path: path.split("/") });
+    // The page's outcome, in one shape for the assertions below.
+    const page = async (path: string, username = "d3vksy") => {
+        const target = await findPublicPage(username, path.split("/"));
+        if (target.kind === "redirect") {
+            const { username: to, path: toPath } = target;
+            return {
+                ok: true,
+                data: { kind: "redirect", username: to, path: toPath },
+            } as const;
+        }
+        const found = target.kind === "note" ? await target.resolve() : null;
+        return found
+            ? ({ ok: true, data: { kind: "note", ...found } } as const)
+            : missing;
+    };
 
     it("shows a public note with its branch in reading order", async () => {
         await seed();
@@ -576,14 +590,9 @@ describe("public pages (S01)", () => {
             "1:opal/roadmap",
             "1:opal/data-model",
         ]);
-        expect(result.data.viewerIsOwner).toBe(true);
+        // Anyone may read it, signed in or not.
         session.owner = null;
-        const visitor = await page("opal");
-        expect(
-            visitor.ok &&
-                visitor.data.kind === "note" &&
-                visitor.data.viewerIsOwner,
-        ).toBe(false);
+        expect((await page("opal")).ok).toBe(true);
     });
 
     it("finds nothing hidden, private, unknown, or with public pages off", async () => {

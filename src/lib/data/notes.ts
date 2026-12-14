@@ -57,19 +57,6 @@ export type PublicTreeItem = {
     depth: number;
 };
 
-export type PublicPage =
-    | {
-          kind: "note";
-          note: { id: string; title: string; content: string; path: string };
-          /** The branch's public notes in reading order (root first). */
-          tree: PublicTreeItem[];
-          owner: { username: string; avatarUrl: string | null };
-          /** Whether the owner is the one viewing it (S01-owner "Edit"). */
-          viewerIsOwner: boolean;
-      }
-    /** The path is an old one: the note is at `path` now (308). */
-    | { kind: "redirect"; username: string; path: string };
-
 async function settled<T>(
     request: () => Promise<DataResult<T>>,
 ): Promise<DataResult<T>> {
@@ -170,12 +157,4 @@ export function setNoteHidden(input: {
     restoreRootIds?: readonly string[];
 }) {
     return settled(() => actions.setNoteHidden(input));
-}
-
-/** The public page at `@username/…path` (S01), or "not_found". */
-export function getPublicNote(input: {
-    username: string;
-    path: readonly string[];
-}) {
-    return settled(() => actions.getPublicNote(input));
 }

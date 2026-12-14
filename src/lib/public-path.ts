@@ -241,3 +241,18 @@ export function resolvePublicPath(
     }
     return { kind: "not_found" };
 }
+
+/** The URL of a public page, `/@username/a/b`, each segment encoded. */
+export function publicHref(username: string, path: string): string {
+    const segments = path.split("/").map(encodeURIComponent);
+    return `/@${encodeURIComponent(username)}/${segments.join("/")}`;
+}
+
+/** A URL path segment as typed; a malformed escape stays as it is. */
+export function decodeSegment(segment: string): string {
+    try {
+        return decodeURIComponent(segment);
+    } catch {
+        return segment;
+    }
+}

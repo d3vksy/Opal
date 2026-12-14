@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { renderMarkdown } from "./markdown";
+import { markdownExcerpt, renderMarkdown } from "./markdown";
 
 describe("renderMarkdown", () => {
     it("renders headings, emphasis and lists", () => {
@@ -69,5 +69,25 @@ describe("renderMarkdown", () => {
         const hrefs = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
         expect(hrefs.length).toBeGreaterThan(0);
         for (const href of hrefs) expect(ids).toContain(href);
+    });
+});
+
+describe("markdownExcerpt", () => {
+    it("keeps the words and drops the markup, link targets and HTML", () => {
+        expect(
+            markdownExcerpt(
+                "# Roadmap\n\nShip **MVP** with [Opal](https://x.test) and `pnpm`.\n\n<script>x()</script>\n\n- one\n- two",
+            ),
+        ).toBe("Roadmap Ship MVP with Opal and pnpm. one two");
+    });
+
+    it("cuts long text at a word", () => {
+        const text = "word ".repeat(50);
+        const excerpt = markdownExcerpt(text, 22);
+        expect(excerpt).toBe("word word word word…");
+    });
+
+    it("is empty for an empty note", () => {
+        expect(markdownExcerpt("")).toBe("");
     });
 });
