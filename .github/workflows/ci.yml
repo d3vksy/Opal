@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      # The tests run against a real Postgres (src/test/db-setup.ts).
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: opal
+          POSTGRES_PASSWORD: opal
+          POSTGRES_DB: opal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://opal:opal@localhost:5432/opal
+      # Placeholders so the build can load the auth config; CI signs no one in.
+      BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-real-sessions
+      BETTER_AUTH_URL: http://localhost:3000
+      GITHUB_CLIENT_ID: ci-placeholder
+      GITHUB_CLIENT_SECRET: ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build
+
+  # End-to-end tests (spec 11.2) run before a release: only on pull requests
+  # into main (O18). The app is built and started by playwright.config.ts.
+  e2e:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: opal
+          POSTGRES_PASSWORD: opal
+          POSTGRES_DB: opal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7

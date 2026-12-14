@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: opal
+      POSTGRES_PASSWORD: opal
+      POSTGRES_DB: opal
+    ports:
+      - "5432:5432"
+    volumes:
+      - opal-db:/var/lib/postgresql/data
+
+volumes:
+  opal-db:

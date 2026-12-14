@@ -1,0 +1,58 @@
+/* Main app variables (mockup tokens.css, v1-main). Scoped to the app shell
+   like the auth shell's; dark follows the theme on <html> (S16 Preferences,
+   src/lib/theme.ts). */
+.root {
+    --background: #faf9f7;
+    --foreground: #1c1b19;
+    --card: #ffffff;
+    --muted: #f1efeb;
+    --muted-foreground: #66625b;
+    --border: #e4e1db;
+    --input: #938e84;
+    --primary: #1c1b19;
+    --primary-foreground: #faf9f7;
+    --accent: #0e7c74;
+    --ring: #0e7c74;
+    --destructive: #b42318;
+    --destructive-bg: #fdf1ef;
+    --surface-main: #ffffff;
+    --surface-side: #f7f7f5;
+    --selected: #e3f2ef;
+    --selected-foreground: #0b5f59;
+    --shadow: 0 12px 32px rgba(28, 27, 25, 0.14);
+    --overlay: rgba(28, 27, 25, 0.32);
+    --toast-action: #9fe3d3;
+    /* "Copied" (S11): text 5.59:1 on its background, 6.15:1 on white. */
+    --success: #15703d;
+    --success-bg: #ecf7ef;
+    --success-border: #8fd1a6;
+    color-scheme: light;
+}
+
+:global(html[data-theme="dark"]) .root {
+    --background: #161514;
+    --foreground: #f2f0eb;
+    --card: #1f1e1c;
+    --muted: #262522;
+    --muted-foreground: #a8a39a;
+    --border: #2e2c29;
+    --input: #77726a;
+    --primary: #f2f0eb;
+    --primary-foreground: #1c1b19;
+    --accent: #7ed9cb;
+    --ring: #7ed9cb;
+    --destructive: #ff8a7a;
+    --destructive-bg: #2a1a17;
+    --surface-main: #161514;
+    --surface-side: #161514;
+    --selected: #1d2e2b;
+    --selected-foreground: #9fe3d3;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --overlay: rgba(0, 0, 0, 0.55);
+    --toast-action: #0b5f59;
+    /* Text 9.21:1 on its background. */
+    --success: #6fdc95;
+    --success-bg: #16271c;
+    --success-border: #2f6b45;
+    color-scheme: dark;
+}
