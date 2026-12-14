@@ -12,7 +12,6 @@ import {
     type Note,
     type NoteTreeItem,
 } from "@/lib/data/notes";
-import { viewerLogin } from "@/lib/data/account";
 import { renderMarkdown } from "@/lib/markdown";
 import { defaultNoteTitle } from "@/lib/note-title";
 import { createPeek, PEEK_KEY, type Peek } from "@/lib/peek";
@@ -144,9 +143,8 @@ export function NoteEditor({
 
     function saveFailed() {
         failedRef.current = true;
-        // Signed out (or the account deleted) meanwhile: the copy would
-        // outlive the session on this browser, so it isn't kept.
-        if (idRef.current && viewerLogin() !== null) {
+        // Log out and account deletion clear kept copies (lib/data/account).
+        if (idRef.current) {
             keepUnsaved(idRef.current, latestRef.current);
         }
         // A save on leaving that fails stays kept; the note restores it

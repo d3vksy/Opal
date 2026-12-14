@@ -438,7 +438,9 @@ function DeleteAccountDialog({
                                 if (busy) return;
                                 setBusy(true);
                                 setFailed(false);
-                                const result = await deleteAccount();
+                                const result = await deleteAccount({
+                                    confirmUsername: typed.trim(),
+                                });
                                 if (result.ok) {
                                     router.replace("/login");
                                     return;
@@ -462,6 +464,7 @@ function PublicSection({ onOpenNote }: { onOpenNote: () => void }) {
         tree,
         username,
         publicPagesEnabled,
+        setPublicPagesEnabled,
         upsertTreeItem,
         setShareRoots,
         showToast,
@@ -486,7 +489,8 @@ function PublicSection({ onOpenNote }: { onOpenNote: () => void }) {
         setPending(next);
         const result = await setPublicEnabled({ enabled: next });
         setPending(null);
-        if (!result.ok) showToast("Couldn’t change the setting. Try again.");
+        if (result.ok) setPublicPagesEnabled(next);
+        else showToast("Couldn’t change the setting. Try again.");
     }
 
     // Applied at once, then saved; Undo for 5s (as in the share popover).

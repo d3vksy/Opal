@@ -46,3 +46,21 @@ export async function getCurrentUser(): Promise<
     if (user.username === null) redirect("/onboarding/username");
     return { ...user, username: user.username };
 }
+
+/** The owner a server action works for: id and username. */
+export type Owner = { id: string; username: string };
+
+/**
+ * The signed-in user with a username, for server actions. Throws when
+ * there is none; the client reports that as "unavailable".
+ */
+export async function requireOwner(): Promise<Owner> {
+    const user = await getSessionUser();
+    if (!user?.username) throw new Error("Not signed in");
+    return { id: user.id, username: user.username };
+}
+
+/** Ends this request's session and clears its cookie. */
+export async function endSession(): Promise<void> {
+    await auth.api.signOut({ headers: await headers() });
+}

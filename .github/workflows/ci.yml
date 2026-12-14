@@ -8,6 +8,21 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    services:
+      # The tests run against a real Postgres (src/test/db-setup.ts).
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: opal
+          POSTGRES_PASSWORD: opal
+          POSTGRES_DB: opal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgres://opal:opal@localhost:5432/opal
       # Placeholders so the build can load the auth config; CI signs no one in.
