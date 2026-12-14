@@ -1,5 +1,5 @@
 // Export all notes (S16) as Markdown files in folders that follow the tree.
-// O11 (provisional): a note with notes inside becomes a folder named after
+// O11: a note with notes inside becomes a folder named after
 // it, holding its own text as a .md file of the same name.
 
 export type ExportNote = {

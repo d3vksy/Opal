@@ -6,15 +6,31 @@ const MAX_LENGTH = 20;
 
 export type UsernameProblem = "format" | "length";
 
-// Paths a username must not shadow. The full list is undecided (O10); these
-// are the names the spec lists.
+// Names nobody may take (O10). Public pages live under /@name, so a
+// username can't shadow an app path; these would pass for the app itself,
+// its staff or a placeholder.
 const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
-    "login",
-    "signup",
-    "settings",
-    "api",
+    "about",
     "admin",
+    "api",
+    "assets",
+    "help",
+    "login",
+    "logout",
     "new",
+    "notes",
+    "null",
+    "onboarding",
+    "opal",
+    "root",
+    "settings",
+    "signin",
+    "signup",
+    "static",
+    "support",
+    "system",
+    "undefined",
+    "www",
 ]);
 
 /** Why `name` is not a valid username, or null if it is. */
