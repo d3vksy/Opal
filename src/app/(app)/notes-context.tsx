@@ -275,7 +275,7 @@ export function NotesProvider({
             key={toast.key}
             inert={leaving}
             data-leaving={leaving || undefined}
-            className={`fixed bottom-6 z-50 flex ${toastHost === null ? "left-[calc(50%+146px)]" : "left-1/2"} -translate-x-1/2 items-center gap-4 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow) transition-[opacity,translate] duration-180 ease-out data-leaving:duration-140 data-leaving:ease-in motion-safe:data-leaving:translate-y-1 motion-safe:data-leaving:opacity-0 motion-reduce:transition-none starting:translate-y-2 starting:opacity-0`}
+            className={`fixed bottom-6 z-50 flex ${toastHost === null ? "left-[calc(50%+146px)] max-md:left-1/2" : "left-1/2"} -translate-x-1/2 items-center gap-4 rounded-[10px] bg-(--foreground) px-[18px] py-3 text-sm leading-[1.55] whitespace-nowrap text-(--primary-foreground) shadow-(--shadow) transition-[opacity,translate] duration-180 ease-out data-leaving:duration-140 data-leaving:ease-in motion-safe:data-leaving:translate-y-1 motion-safe:data-leaving:opacity-0 motion-reduce:transition-none max-md:max-w-[calc(100vw-24px)] max-md:whitespace-normal starting:translate-y-2 starting:opacity-0`}
         >
             {toast.message}
             {toast.undo && (
