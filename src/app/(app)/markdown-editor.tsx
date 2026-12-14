@@ -33,7 +33,7 @@ const theme = EditorView.theme({
     ".cm-cursor, .cm-dropCursor": {
         borderLeft: "2px solid var(--accent)",
     },
-    ".cm-placeholder": { color: "var(--muted-foreground)", opacity: "0.7" },
+    ".cm-placeholder": { color: "var(--muted-foreground)" },
     ".cm-done-task": {
         color: "var(--muted-foreground)",
         textDecoration: "line-through",
