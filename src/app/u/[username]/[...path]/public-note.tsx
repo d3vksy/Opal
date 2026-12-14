@@ -9,9 +9,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
-import { viewerLogin } from "@/lib/data/account";
 import {
     getPublicNote,
     type PublicPage,
@@ -27,10 +26,6 @@ type NotePage = Extract<PublicPage, { kind: "note" }>;
 
 const focusRing =
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ring)";
-
-// The sign-in state is read in the browser (mock); it doesn't change while
-// the page is open.
-const subscribeNever = () => () => {};
 
 /** `/@username/a/b`, each segment encoded. */
 function href(username: string, path: string): string {
@@ -95,9 +90,7 @@ export function PublicNote({
 
 function NoteView({ page, username }: { page: NotePage; username: string }) {
     const { note, tree, owner } = page;
-    const isOwner =
-        useSyncExternalStore(subscribeNever, viewerLogin, () => null) ===
-        username;
+    const isOwner = page.viewerIsOwner;
     const index = tree.findIndex((item) => item.id === note.id);
     const previous = index > 0 ? tree[index - 1] : null;
     const next = index < tree.length - 1 ? tree[index + 1] : null;

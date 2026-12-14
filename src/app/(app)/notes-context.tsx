@@ -9,10 +9,8 @@ import {
     useEffect,
     useRef,
     useState,
-    useSyncExternalStore,
 } from "react";
 
-import { publicPagesSwitchedOff, subscribeAccount } from "@/lib/data/account";
 import {
     getNoteTree,
     toTreeItem,
@@ -54,6 +52,8 @@ type NotesContextValue = {
     takeEditorFocus: (id: string, focus: () => void) => () => void;
     /** The owner's "Public pages on" setting (spec 5.1). */
     publicPagesEnabled: boolean;
+    /** Shows a saved change of that setting (Settings, S16-U). */
+    setPublicPagesEnabled: (enabled: boolean) => void;
     /** The owner's username, for public URLs. */
     username: string;
     /** The note whose share popover (S11) is open, or null. */
@@ -99,7 +99,7 @@ function bySortKey(a: NoteTreeItem, b: NoteTreeItem) {
 }
 
 export function NotesProvider({
-    publicPagesEnabled: publicPagesSetting,
+    publicPagesEnabled: initialPublicPages,
     username,
     children,
 }: {
@@ -107,14 +107,9 @@ export function NotesProvider({
     username: string;
     children: React.ReactNode;
 }) {
-    // "Public pages on" (S16-U) lives in the browser for now; Settings
-    // changes it while the page is open.
-    const switchedOff = useSyncExternalStore(
-        subscribeAccount,
-        publicPagesSwitchedOff,
-        () => false,
-    );
-    const publicPagesEnabled = publicPagesSetting && !switchedOff;
+    // "Public pages on" (S16-U): Settings changes it while the page is open.
+    const [publicPagesEnabled, setPublicPagesEnabled] =
+        useState(initialPublicPages);
     const [shareOpenFor, setShareOpenFor] = useState<string | null>(null);
     const [toastHost, setToastHost] = useState<HTMLElement | null>(null);
     // The toast on screen, and the one to show once it has left: a new
@@ -317,6 +312,7 @@ export function NotesProvider({
                 focusEditor,
                 takeEditorFocus,
                 publicPagesEnabled,
+                setPublicPagesEnabled,
                 username,
                 shareOpenFor,
                 setShareOpenFor,

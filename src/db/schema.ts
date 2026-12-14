@@ -125,7 +125,9 @@ export const notes = pgTable(
             columns: [t.parentId, t.ownerId],
             foreignColumns: [t.id, t.ownerId],
         }).onDelete("cascade"),
-        // Root notes (parent_id null) are siblings too.
+        // Root notes (parent_id null) are siblings too. Migration 0001 makes
+        // this deferrable and the share slug one an exclusion constraint
+        // over current share roots only; Drizzle can't declare either.
         unique("notes_sibling_slug_key")
             .on(t.ownerId, t.parentId, t.slug)
             .nullsNotDistinct(),
