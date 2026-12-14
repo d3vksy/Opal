@@ -1,4 +1,4 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
-    "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then DATABASE_URL=\"${DATABASE_URL_UNPOOLED:-$DATABASE_URL}\" pnpm db:migrate; fi && pnpm build"
+    "buildCommand": "if [ \"$VERCEL_ENV\" = preview ]; then node -e 'for (const k of [\"DATABASE_URL\", \"DATABASE_URL_UNPOOLED\"]) console.log(k, process.env[k] ? new URL(process.env[k]).hostname : \"unset\")'; fi && if [ \"$VERCEL_ENV\" = production ]; then DATABASE_URL=\"${DATABASE_URL_UNPOOLED:-$DATABASE_URL}\" pnpm db:migrate; fi && pnpm build"
 }
