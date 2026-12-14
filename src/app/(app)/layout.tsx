@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { getCurrentUser } from "@/lib/data/account";
+import { getCurrentUser } from "@/lib/data/session";
 
 import styles from "./app-shell.module.css";
 import { EditorHost } from "./editor-host";
@@ -10,11 +10,16 @@ import { WelcomeToast } from "./welcome-toast";
 
 // Shell of the signed-in app: the notes sidebar and the main column. The
 // note editor is part of the shell (EditorHost); the pages render nothing.
-export default async function AppLayout({
-    children,
-}: {
-    children: React.ReactNode;
-}) {
+// The shell reads the session, so it renders per request.
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+    return (
+        <Suspense fallback={null}>
+            <AppShell>{children}</AppShell>
+        </Suspense>
+    );
+}
+
+async function AppShell({ children }: { children: React.ReactNode }) {
     const user = await getCurrentUser();
     return (
         <div
@@ -22,9 +27,7 @@ export default async function AppLayout({
         >
             <NotesProvider
                 publicPagesEnabled={user.publicPagesEnabled}
-                // Usernames (S06) aren't stored yet; the GitHub login
-                // stands in for the public URL.
-                username={user.githubLogin}
+                username={user.username}
             >
                 <Sidebar user={user} />
                 <main className="relative flex min-h-0 flex-col bg-(--surface-main)">

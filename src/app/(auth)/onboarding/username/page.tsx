@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { getCurrentUser } from "@/lib/data/account";
+import { requireUser } from "@/lib/data/session";
 import { getSafeNext } from "@/lib/safe-next";
 
 import { AuthShell, brandHeadingClass, brandTextClass } from "../../auth-shell";
@@ -9,7 +9,7 @@ import { UsernameForm } from "./username-form";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 async function UsernameStep({ searchParams }: { searchParams: SearchParams }) {
-    const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
+    const [user, params] = await Promise.all([requireUser(), searchParams]);
     const next = Array.isArray(params.next) ? params.next[0] : params.next;
 
     return (

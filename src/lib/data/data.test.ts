@@ -1,62 +1,61 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockFailure = vi.hoisted(() => ({ fail: false }));
-vi.mock("@/mocks/auth", () => ({
-    mockSignInLatencyMs: 400,
-    mockSignInShouldFail: () => mockFailure.fail,
+const social = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth-client", () => ({
+    authClient: { signIn: { social } },
 }));
 
-import { isUsernameAvailable } from "./account";
 import { signInWithGitHub } from "./auth";
 
-beforeEach(() => {
-    vi.useFakeTimers();
-    mockFailure.fail = false;
-});
-afterEach(() => {
-    vi.useRealTimers();
-});
+const github = "https://github.com/login/oauth/authorize?client_id=x";
 
-async function settle<T>(promise: Promise<T>): Promise<T> {
-    await vi.runAllTimersAsync();
-    return promise;
-}
+beforeEach(() => {
+    social.mockReset();
+    social.mockResolvedValue({ data: { url: github, redirect: true } });
+});
 
 describe("signInWithGitHub", () => {
-    it("goes to onboarding without next", async () => {
-        expect(await settle(signInWithGitHub({ next: null }))).toEqual({
-            redirectTo: "/onboarding/username",
+    it("goes to GitHub, back to /notes or onboarding for new users", async () => {
+        expect(await signInWithGitHub({ next: null })).toEqual({
+            redirectTo: github,
+        });
+        expect(social).toHaveBeenCalledWith({
+            provider: "github",
+            callbackURL: "/notes",
+            newUserCallbackURL: "/onboarding/username",
+            errorCallbackURL: "/login?error=oauth",
+            disableRedirect: true,
         });
     });
 
     it("carries a safe next, encoded", async () => {
-        expect(
-            await settle(signInWithGitHub({ next: "/notes/abc?x=1" })),
-        ).toEqual({
-            redirectTo: "/onboarding/username?next=%2Fnotes%2Fabc%3Fx%3D1",
-        });
+        await signInWithGitHub({ next: "/notes/abc?x=1" });
+        expect(social).toHaveBeenCalledWith(
+            expect.objectContaining({
+                callbackURL: "/notes/abc?x=1",
+                newUserCallbackURL:
+                    "/onboarding/username?next=%2Fnotes%2Fabc%3Fx%3D1",
+                errorCallbackURL:
+                    "/login?error=oauth&next=%2Fnotes%2Fabc%3Fx%3D1",
+            }),
+        );
     });
 
     it("drops an unsafe next", async () => {
-        expect(await settle(signInWithGitHub({ next: "//evil.com" }))).toEqual({
-            redirectTo: "/onboarding/username",
-        });
+        await signInWithGitHub({ next: "//evil.com" });
+        expect(social).toHaveBeenCalledWith(
+            expect.objectContaining({ callbackURL: "/notes" }),
+        );
     });
 
     it("returns to the login error state on failure, keeping next", async () => {
-        mockFailure.fail = true;
-        expect(await settle(signInWithGitHub({ next: "/notes/x" }))).toEqual({
+        social.mockResolvedValue({ data: null, error: { status: 500 } });
+        expect(await signInWithGitHub({ next: "/notes/x" })).toEqual({
             redirectTo: "/login?error=oauth&next=%2Fnotes%2Fx",
         });
-    });
-});
-
-describe("isUsernameAvailable", () => {
-    it.each([
-        ["d3vksy", true],
-        ["taken", false],
-        ["admin", false],
-    ])("%s → %s", async (name, expected) => {
-        expect(await settle(isUsernameAvailable(name))).toBe(expected);
+        social.mockRejectedValue(new Error("offline"));
+        expect(await signInWithGitHub({ next: null })).toEqual({
+            redirectTo: "/login?error=oauth",
+        });
     });
 });
