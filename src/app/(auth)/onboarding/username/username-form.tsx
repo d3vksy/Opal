@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { isUsernameAvailable } from "@/lib/data/account";
 import { suggestUsernames, usernameProblem } from "@/lib/username";
 import { markWelcome } from "@/lib/welcome";
 
 import { focusRing } from "../../auth-shell";
+import { isUsernameAvailable, setUsername } from "./actions";
 
 // `failed`: the availability check itself errored (network or server).
 type Check = {
@@ -71,6 +71,7 @@ export function UsernameForm({
     const inputRef = useRef<HTMLInputElement>(null);
     const [name, setName] = useState(initialName);
     const [check, setCheck] = useState<Check | null>(null);
+    const [submitting, setSubmitting] = useState(false);
 
     const problem = usernameProblem(name);
     const valid = problem === null;
@@ -118,15 +119,31 @@ export function UsernameForm({
         inputRef.current?.focus();
     }
 
-    function onSubmit(event: FormEvent<HTMLFormElement>) {
+    async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (status !== "available") return;
-        // Mock phase: nothing is saved yet; the username is claimed once the
-        // backend exists.
-        // The welcome toast lives in the app; elsewhere the flag would linger
-        // and greet a later visit instead.
-        if (/^\/notes(?:[/?#]|$)/.test(next)) markWelcome();
-        router.push(next);
+        if (status !== "available" || submitting) return;
+        setSubmitting(true);
+        let result: Awaited<ReturnType<typeof setUsername>>;
+        try {
+            result = await setUsername(name);
+        } catch {
+            result = { ok: false, code: "unauthorized" };
+        }
+        if (result.ok || result.code === "already_set") {
+            // The welcome toast lives in the app; elsewhere the flag would
+            // linger and greet a later visit instead.
+            if (result.ok && /^\/notes(?:[/?#]|$)/.test(next)) markWelcome();
+            router.push(next);
+            return;
+        }
+        setSubmitting(false);
+        // Taken by someone else since the check, or the save failed.
+        setCheck({
+            name,
+            available: false,
+            suggestions: [],
+            failed: result.code !== "taken",
+        });
     }
 
     return (
@@ -225,6 +242,7 @@ export function UsernameForm({
             <button
                 type="submit"
                 disabled={status !== "available"}
+                aria-busy={submitting}
                 className={`mt-2.5 inline-flex h-[50px] w-full cursor-pointer items-center justify-center rounded-xl border border-transparent bg-(--cta-bg) px-[18px] text-[15px] leading-none font-semibold text-(--cta-fg) disabled:cursor-not-allowed disabled:bg-(--cta-disabled-bg) disabled:text-(--cta-disabled-fg) ${focusRing}`}
             >
                 Continue

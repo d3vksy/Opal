@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth-client", () => ({
+    authClient: { signOut: async () => ({ data: { success: true } }) },
+}));
+
 import {
     createNote,
     deleteNote,

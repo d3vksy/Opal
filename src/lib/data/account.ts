@@ -6,26 +6,16 @@ import {
     mockPublicPagesOff,
     mockSessionUser,
     mockSignedOut,
-    mockTakenUsernames,
     setMockPublicPagesOff,
     setMockSignedOut,
     subscribeMockAccount,
 } from "@/mocks/account";
+import { authClient } from "@/lib/auth-client";
 import { clearMockNotes } from "@/mocks/notes";
 
 import { clearAllUnsaved } from "../unsaved-notes";
 
-import { isReservedUsername } from "../username";
 import type { DataResult } from "./notes";
-
-export type CurrentUser = {
-    id: string;
-    githubLogin: string;
-    /** GitHub profile picture; null when there is none. */
-    avatarUrl: string | null;
-    /** Off: every public page returns 404 (sharing settings are kept). */
-    publicPagesEnabled: boolean;
-};
 
 function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -33,7 +23,7 @@ function delay(ms: number) {
 
 /**
  * Whether "Public pages on" is turned off in this browser (client only;
- * the real setting will come with getCurrentUser).
+ * the real setting will come with the session user).
  */
 export function publicPagesSwitchedOff(): boolean {
     return mockPublicPagesOff();
@@ -93,14 +83,18 @@ export function setPublicEnabled({
     });
 }
 
-/** Log out (S15): the session ends here. */
-export function signOut(): Promise<DataResult<null>> {
-    return settled(() => {
-        setMockSignedOut(true);
-        // Unsaved copies of notes don't stay behind on this browser.
-        clearAllUnsaved();
-        return null;
-    });
+/** Log out (S15): ends the session. */
+export async function signOut(): Promise<DataResult<null>> {
+    // Unsaved copies of notes don't stay behind on this browser.
+    clearAllUnsaved();
+    try {
+        const { error } = await authClient.signOut();
+        return error
+            ? { ok: false, code: "unavailable" }
+            : { ok: true, data: null };
+    } catch {
+        return { ok: false, code: "unavailable" };
+    }
 }
 
 /**
@@ -123,14 +117,4 @@ export function deleteAccount(): Promise<DataResult<null>> {
  */
 export function viewerLogin(): string | null {
     return mockSignedOut() ? null : mockSessionUser.githubLogin;
-}
-
-export async function getCurrentUser(): Promise<CurrentUser> {
-    return { ...mockSessionUser };
-}
-
-/** Whether `name` can be claimed. Reserved names count as taken. */
-export async function isUsernameAvailable(name: string): Promise<boolean> {
-    await delay(mockLatencyMs);
-    return !isReservedUsername(name) && !mockTakenUsernames.has(name);
 }

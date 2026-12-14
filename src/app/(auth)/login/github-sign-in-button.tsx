@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { signInWithGitHub } from "@/lib/data/auth";
@@ -9,15 +8,15 @@ import { signInWithGitHub } from "@/lib/data/auth";
 import { focusRing } from "../auth-shell";
 
 export function GitHubSignInButton({ next }: { next: string | null }) {
-    const router = useRouter();
-    // Stays pending until the navigation to the redirect target finishes.
+    // Pending while the sign-in request runs.
     const [pending, startTransition] = useTransition();
 
     function signIn() {
         if (pending) return;
         startTransition(async () => {
             const { redirectTo } = await signInWithGitHub({ next });
-            router.push(redirectTo);
+            // GitHub is another site, so this is a full page load.
+            window.location.assign(redirectTo);
         });
     }
 

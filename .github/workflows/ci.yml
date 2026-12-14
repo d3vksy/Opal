@@ -10,6 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgres://opal:opal@localhost:5432/opal
+      # Placeholders so the build can load the auth config; CI signs no one in.
+      BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-real-sessions
+      BETTER_AUTH_URL: http://localhost:3000
+      GITHUB_CLIENT_ID: ci-placeholder
+      GITHUB_CLIENT_SECRET: ci-placeholder
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

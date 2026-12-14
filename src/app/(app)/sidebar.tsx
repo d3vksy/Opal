@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { RefObject } from "react";
 import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import type { CurrentUser } from "@/lib/data/account";
+import type { CurrentUser } from "@/lib/data/session";
 import type { NoteTreeItem } from "@/lib/data/notes";
 import { searchTitles, type SearchResult } from "@/lib/search";
 import { isWithin, resolveFocus } from "@/lib/tree";

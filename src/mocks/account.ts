@@ -13,14 +13,6 @@ export const mockSessionUser = {
         "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MjAgNDIwIj48cmVjdCB3aWR0aD0iNDIwIiBoZWlnaHQ9IjQyMCIgZmlsbD0iI0YwRjBGMCIvPjxnIGZpbGw9IiNDMTZCOUUiPjxyZWN0IHg9IjEwNSIgeT0iMzUiIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCIvPjxyZWN0IHg9IjI0NSIgeT0iMzUiIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCIvPjxyZWN0IHg9IjM1IiB5PSIxMDUiIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCIvPjxyZWN0IHg9IjE3NSIgeT0iMTA1IiB3aWR0aD0iNzAiIGhlaWdodD0iNzAiLz48cmVjdCB4PSIzMTUiIHk9IjEwNSIgd2lkdGg9IjcwIiBoZWlnaHQ9IjcwIi8+PHJlY3QgeD0iMTA1IiB5PSIxNzUiIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCIvPjxyZWN0IHg9IjE3NSIgeT0iMTc1IiB3aWR0aD0iNzAiIGhlaWdodD0iNzAiLz48cmVjdCB4PSIyNDUiIHk9IjE3NSIgd2lkdGg9IjcwIiBoZWlnaHQ9IjcwIi8+PHJlY3QgeD0iMzUiIHk9IjI0NSIgd2lkdGg9IjcwIiBoZWlnaHQ9IjcwIi8+PHJlY3QgeD0iMzE1IiB5PSIyNDUiIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCIvPjxyZWN0IHg9IjEwNSIgeT0iMzE1IiB3aWR0aD0iNzAiIGhlaWdodD0iNzAiLz48cmVjdCB4PSIxNzUiIHk9IjMxNSIgd2lkdGg9IjcwIiBoZWlnaHQ9IjcwIi8+PHJlY3QgeD0iMjQ1IiB5PSIzMTUiIHdpZHRoPSI3MCIgaGVpZ2h0PSI3MCIvPjwvZz48L3N2Zz4=",
 };
 
-/** Usernames already claimed by other accounts. */
-export const mockTakenUsernames: ReadonlySet<string> = new Set([
-    "taken",
-    "opal",
-    "opal2",
-    "d3vksy-dev",
-]);
-
 /** Simulated network latency, so loading states are visible. */
 export const mockLatencyMs = 400;
 
