@@ -15,7 +15,6 @@ import {
     historyAfter,
     nextShareSlug,
     publicPaths,
-    resolvePublicPath,
     slugFits,
     slugify,
     uniqueSlug,
@@ -30,23 +29,25 @@ import { exportFiles, type ExportFile } from "../export-files";
 import type { SlugHistoryEntry } from "../slug-history";
 import { keyBefore } from "../sort-key";
 import { isWithin, subtreeIds } from "../tree";
-import { getSessionUser, requireOwner } from "./session";
+import {
+    bySortKey,
+    fromRow,
+    loadHistory,
+    loadTree,
+    treeColumns,
+    type TreeNote,
+    type Tx,
+} from "./note-rows";
+import { requireOwner } from "./session";
 import type {
     DataErrorCode,
     DataResult,
     Note,
     NoteTreeItem,
-    PublicPage,
-    PublicTreeItem,
     PublishedRoot,
     ShareMerge,
 } from "./notes";
 import { publishedRoots, toTreeItem } from "./note-info";
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** A note as a change works on it: the tree entry and when it was edited. */
-type TreeNote = NoteTreeItem & { updatedAt: string; content?: string };
 
 type TreeState = { notes: TreeNote[]; history: SlugHistoryEntry[] };
 
@@ -62,50 +63,8 @@ const sortKey = z
     .regex(/^[0-9a-z]*[1-9a-z]$/);
 const ids = z.array(z.uuid()).max(10_000);
 
-const treeColumns = {
-    id: notes.id,
-    parentId: notes.parentId,
-    title: notes.title,
-    sortKey: notes.sortKey,
-    pinnedAt: notes.pinnedAt,
-    isShareRoot: notes.isShareRoot,
-    shareExcluded: notes.shareExcluded,
-    slug: notes.slug,
-    shareSlug: notes.shareSlug,
-    updatedAt: notes.updatedAt,
-};
-
-type TreeRow = Pick<typeof notes.$inferSelect, keyof typeof treeColumns>;
-
-function fromRow(row: TreeRow): TreeNote {
-    return {
-        ...row,
-        pinnedAt: row.pinnedAt?.toISOString() ?? null,
-        updatedAt: row.updatedAt.toISOString(),
-    };
-}
-
 function notFound(): { ok: false; code: DataErrorCode } {
     return { ok: false, code: "not_found" };
-}
-
-function bySortKey(a: { sortKey: string }, b: { sortKey: string }) {
-    return a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0;
-}
-
-async function loadTree(tx: Tx | typeof db, ownerId: string) {
-    const rows = await tx
-        .select(treeColumns)
-        .from(notes)
-        .where(eq(notes.ownerId, ownerId));
-    return rows.map(fromRow);
-}
-
-async function loadHistory(tx: Tx | typeof db, ownerId: string) {
-    return tx
-        .select({ noteId: noteSlugHistory.noteId, path: noteSlugHistory.path })
-        .from(noteSlugHistory)
-        .where(eq(noteSlugHistory.ownerId, ownerId));
 }
 
 /**
@@ -620,110 +579,4 @@ export async function setNoteHidden(
             return released;
         },
     );
-}
-
-const publicInput = z.object({
-    username: z.string().max(64),
-    path: z.array(z.string().max(1000)).min(1).max(100),
-});
-
-/**
- * The public page at `@username/…path` (S01): a public note with its
- * published branch, a redirect for an old path, or "not_found" for
- * anything private, hidden, deleted or unknown, and for every path while
- * the owner's public pages are off. Anyone may ask; only public notes come
- * back.
- */
-export async function getPublicNote(
-    input: unknown,
-): Promise<DataResult<PublicPage>> {
-    const parsed = publicInput.safeParse(input);
-    if (!parsed.success) return notFound();
-    const { username, path } = parsed.data;
-    const [owner] = await db
-        .select({
-            id: user.id,
-            username: user.username,
-            image: user.image,
-            publicEnabled: user.publicEnabled,
-        })
-        .from(user)
-        .where(eq(user.username, username.toLowerCase()));
-    if (!owner?.username || !owner.publicEnabled) return notFound();
-    const [tree, history] = await Promise.all([
-        loadTree(db, owner.id),
-        loadHistory(db, owner.id),
-    ]);
-    const byId = new Map(tree.map((n) => [n.id, n]));
-    const found = resolvePublicPath(path, byId, history);
-    if (found.kind === "not_found") return notFound();
-    const paths = publicPaths(byId);
-    // An old path, or the username in other letter case: to the current
-    // spelling.
-    if (found.kind === "redirect" || username !== owner.username) {
-        const to =
-            found.kind === "redirect" ? found.path : paths.get(found.id)!;
-        return {
-            ok: true,
-            data: { kind: "redirect", username: owner.username, path: to },
-        };
-    }
-    const [row] = await db
-        .select({ content: notes.content })
-        .from(notes)
-        .where(eq(notes.id, found.id));
-    if (!row) return notFound();
-    const note = byId.get(found.id)!;
-    const rootOf = (noteId: string) => {
-        const state = shareState(noteId, byId);
-        return state.kind === "inh" ? state.root.id : noteId;
-    };
-    const rootId = rootOf(note.id);
-    const inBranch = tree.filter(
-        (n) => paths.has(n.id) && rootOf(n.id) === rootId,
-    );
-    const viewer = await getSessionUser();
-    return {
-        ok: true,
-        data: {
-            kind: "note",
-            note: {
-                id: note.id,
-                title: note.title,
-                content: row.content,
-                path: paths.get(note.id)!,
-            },
-            tree: readingOrder(inBranch, paths),
-            owner: { username: owner.username, avatarUrl: owner.image },
-            viewerIsOwner: viewer?.id === owner.id,
-        },
-    };
-}
-
-// Depth first, siblings by their tree order (sortKey).
-function readingOrder(
-    branch: readonly TreeNote[],
-    paths: ReadonlyMap<string, string>,
-): PublicTreeItem[] {
-    const inBranch = new Set(branch.map((n) => n.id));
-    const children = new Map<string | null, TreeNote[]>();
-    for (const note of branch) {
-        const parent = inBranch.has(note.parentId ?? "") ? note.parentId : null;
-        children.set(parent, [...(children.get(parent) ?? []), note]);
-    }
-    const ordered: PublicTreeItem[] = [];
-    const visit = (parent: string | null, depth: number) => {
-        for (const note of [...(children.get(parent) ?? [])].sort(bySortKey)) {
-            ordered.push({
-                id: note.id,
-                parentId: depth === 0 ? null : note.parentId,
-                title: note.title,
-                path: paths.get(note.id)!,
-                depth,
-            });
-            visit(note.id, depth + 1);
-        }
-    };
-    visit(null, 0);
-    return ordered;
 }

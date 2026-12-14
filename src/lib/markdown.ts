@@ -55,3 +55,40 @@ const processor = unified()
 export function renderMarkdown(markdown: string): string {
     return String(processor.processSync(markdown));
 }
+
+// The words of a Markdown tree (mdast), without its markup.
+type TextNode = { type: string; value?: string; children?: TextNode[] };
+
+const parser = unified().use(remarkParse).use(remarkGfm);
+
+// Nodes whose text stays apart from the next one's.
+const BLOCKS = new Set([
+    "paragraph",
+    "heading",
+    "listItem",
+    "tableCell",
+    "break",
+]);
+
+/**
+ * The start of a note as plain text, for link previews (OG description):
+ * Markdown syntax, links' targets and HTML dropped, whitespace collapsed,
+ * cut at a word near `max` characters.
+ */
+export function markdownExcerpt(markdown: string, max = 160): string {
+    const words: string[] = [];
+    const collect = (node: TextNode) => {
+        if (node.type === "html") return;
+        if (node.type === "text" || node.type === "inlineCode") {
+            words.push(node.value ?? "");
+        }
+        node.children?.forEach(collect);
+        if (BLOCKS.has(node.type)) words.push(" ");
+    };
+    collect(parser.parse(markdown) as TextNode);
+    const text = words.join("").replace(/\s+/g, " ").trim();
+    if (text.length <= max) return text;
+    const cut = text.slice(0, max);
+    const space = cut.lastIndexOf(" ");
+    return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
