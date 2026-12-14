@@ -60,6 +60,17 @@ export async function requireOwner(): Promise<Owner> {
     return { id: user.id, username: user.username };
 }
 
+/**
+ * Re-reads the session from the database and rewrites its cookie cache
+ * (lib/auth.ts), after a server action changes the user's own fields.
+ */
+export async function refreshSession(): Promise<void> {
+    await auth.api.getSession({
+        headers: await headers(),
+        query: { disableCookieCache: true },
+    });
+}
+
 /** Ends this request's session and clears its cookie. */
 export async function endSession(): Promise<void> {
     await auth.api.signOut({ headers: await headers() });

@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { db } from "@/db";
 import { user } from "@/db/schema";
-import { getSessionUser } from "@/lib/data/session";
+import { getSessionUser, refreshSession } from "@/lib/data/session";
 import { isReservedUsername, isValidUsername } from "@/lib/username";
 
 const nameSchema = z.string().max(64);
@@ -41,20 +41,24 @@ export async function setUsername(
     if (!parsed.success || !claimable(parsed.data)) {
         return { ok: false, code: "invalid" };
     }
+    let updated: { id: string }[];
     try {
         // Only while unset, so two tabs can't claim two names.
-        const updated = await db
+        updated = await db
             .update(user)
             .set({ username: parsed.data })
             .where(and(eq(user.id, viewer.id), isNull(user.username)))
             .returning({ id: user.id });
-        return updated.length > 0
-            ? { ok: true }
-            : { ok: false, code: "already_set" };
     } catch (error) {
         if (isUniqueViolation(error)) return { ok: false, code: "taken" };
         throw error;
     }
+    // The proxy reads the username from the session cookie cache, which
+    // still holds none (also when another tab just set it).
+    await refreshSession();
+    return updated.length > 0
+        ? { ok: true }
+        : { ok: false, code: "already_set" };
 }
 
 function isUniqueViolation(error: unknown): boolean {
