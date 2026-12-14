@@ -57,7 +57,7 @@ export function ExistingNote({ id }: { id: string }) {
         );
     }
     return (
-        <div className="mx-auto max-w-[720px] px-12 pt-20 text-center text-(--muted-foreground)">
+        <div className="mx-auto max-w-[720px] px-12 pt-20 text-center text-(--muted-foreground) max-md:px-5">
             <p>
                 {result.result.code === "not_found"
                     ? "This note doesn’t exist."

@@ -1,13 +1,15 @@
 "use server";
 // The signed-in user's account settings (S16), in the database.
 import { and, eq } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 
 import { db } from "@/db";
 import { user } from "@/db/schema";
 
 import type { DataResult } from "./notes";
-import { endSession, requireOwner } from "./session";
+import { publicPagesTag } from "./public-pages";
+import { endSession, refreshSession, requireOwner } from "./session";
 
 /** What Settings > Account shows (S16). */
 export type Account = {
@@ -57,6 +59,8 @@ export async function setPublicEnabled(
         .update(user)
         .set({ publicEnabled: parsed.data.enabled })
         .where(eq(user.id, owner.id));
+    revalidateTag(publicPagesTag(owner.username), "max");
+    await refreshSession();
     return { ok: true, data: parsed.data };
 }
 
@@ -77,5 +81,6 @@ export async function deleteAccount(
     await db
         .delete(user)
         .where(and(eq(user.id, owner.id), eq(user.username, owner.username)));
+    revalidateTag(publicPagesTag(owner.username), "max");
     return { ok: true, data: null };
 }

@@ -31,3 +31,19 @@ test("asks a new user for a username, then opens the notes", async ({
     const [row] = await sql`select username from "user" where id = ${userId}`;
     expect(row.username).toBe(username);
 });
+
+test("serves a signed-in user from the session cookie cache", async ({
+    page,
+    context,
+}) => {
+    const { userId } = await signIn(context, { username: newUsername() });
+    await page.goto("/notes");
+    const cookies = await context.cookies();
+    expect(cookies.map((c) => c.name)).toContain("better-auth.session_data");
+
+    // Within the cache's 5 minutes the database isn't asked again, so even
+    // a session deleted elsewhere still opens the notes.
+    await sql`delete from session where user_id = ${userId}`;
+    await page.reload();
+    await expect(page).toHaveURL(/\/notes/);
+});

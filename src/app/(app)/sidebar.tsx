@@ -12,6 +12,7 @@ import type { NoteTreeItem } from "@/lib/data/notes";
 import { searchTitles, type SearchResult } from "@/lib/search";
 import { isWithin, resolveFocus } from "@/lib/tree";
 
+import { useCloseNavDrawer } from "./nav-drawer";
 import { noteIdFromPath } from "./note-path";
 import { FocusBar, NoteTree, ShareMark } from "./note-tree";
 import { useNotes } from "./notes-context";
@@ -89,6 +90,7 @@ function RevealOpened({
 export function Sidebar({ user }: { user: CurrentUser }) {
     const router = useRouter();
     const { tree, loadFailed, startNewNote, focusEditor } = useNotes();
+    const closeNavDrawer = useCloseNavDrawer();
     // O6 (provisional): oldest pin first.
     const pinned = (tree ?? [])
         .filter((n) => n.pinnedAt !== null)
@@ -133,6 +135,7 @@ export function Sidebar({ user }: { user: CurrentUser }) {
             if (endsFocus) setFocusId(null);
         }
         setQuery("");
+        closeNavDrawer();
         revealRef.current = id;
         router.push(`/notes/${encodeURIComponent(id)}`);
         // Ending a focus moves the keyboard focus into the tree once it
@@ -222,7 +225,10 @@ export function Sidebar({ user }: { user: CurrentUser }) {
             </p>
             <button
                 type="button"
-                onClick={() => startNewNote()}
+                onClick={() => {
+                    startNewNote();
+                    closeNavDrawer();
+                }}
                 className={`flex h-[34px] flex-none cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left font-medium text-(--foreground) hover:bg-(--muted) ${focusRing}`}
             >
                 <Plus size={16} className="text-(--accent)" />

@@ -74,11 +74,63 @@ test("answers 404 for every public page once they are switched off", async ({
     await page.getByRole("menuitem", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Public pages" }).click();
     const toggle = page.getByRole("switch", { name: "Public pages on" });
+    // The switch flips at once; the setting is saved by a server action.
+    const saved = page.waitForResponse((r) => r.request().method() === "POST");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await saved;
+
+    // A reload reads the setting from the refreshed session cookie cache.
+    await page.reload();
+    await page.getByRole("button", { name: "Public" }).click();
+    await expect(page.getByText(/Public pages are off/)).toBeVisible();
 
     const { visitor, response } = await visit(browser, path);
     expect(response?.status()).toBe(404);
     await expect(visitor).toHaveTitle("Page not found · Opal");
     await expectAccessible(visitor);
+});
+
+test("opens another page of a branch from its prefetch, then shows edits", async ({
+    page,
+    context,
+    browser,
+}) => {
+    await signIn(context, { username: newUsername() });
+    const path = await publishNote(page, "Guide", "intro");
+    await page
+        .getByRole("treeitem", { name: "Guide" })
+        .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "New note inside" }).click();
+    await page.getByRole("textbox", { name: "Note title" }).fill("Chapter");
+    await page.getByRole("textbox", { name: "Note body" }).fill("first");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+    const { visitor } = await visit(browser, path);
+    const branch = visitor.getByRole("navigation", {
+        name: "Notes in this branch",
+    });
+    await expect(branch.getByRole("link", { name: "Chapter" })).toBeVisible();
+    await visitor.waitForLoadState("networkidle");
+    // From here the server answers late: the page must come from the
+    // prefetch the visible link already made.
+    await visitor.route("**/*", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await route.continue();
+    });
+    await branch.getByRole("link", { name: "Chapter" }).click();
+    await expect(visitor.getByRole("heading", { name: "Chapter" })).toBeVisible(
+        { timeout: 1000 },
+    );
+    await expect(visitor.getByText("first")).toBeVisible({ timeout: 1000 });
+    await visitor.unrouteAll({ behavior: "ignoreErrors" });
+
+    await page.getByRole("textbox", { name: "Note body" }).fill("second");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect
+        .poll(async () => {
+            await visitor.reload();
+            return visitor.getByText("second").count();
+        })
+        .toBe(1);
 });

@@ -117,14 +117,19 @@ export function ShareButton({ id }: { id: string }) {
                 modal="trap-focus"
             >
                 <Popover.Trigger
-                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold ${
+                    className={`inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold ${isPublic ? "max-md:px-2" : ""} ${
                         isPublic
                             ? "border-transparent bg-(--selected) text-(--selected-foreground)"
                             : "border-(--border) bg-(--card) text-(--foreground)"
                     } ${focusRing}`}
                 >
                     {isPublic && <Globe size={14} aria-hidden="true" />}
-                    {isPublic ? "Public" : "Share"}
+                    {/* Narrow screens show the globe alone. */}
+                    {isPublic ? (
+                        <span className="max-md:sr-only">Public</span>
+                    ) : (
+                        "Share"
+                    )}
                 </Popover.Trigger>
                 <Popover.Portal container={container}>
                     <Popover.Positioner
@@ -135,7 +140,7 @@ export function ShareButton({ id }: { id: string }) {
                         className="z-[200] outline-none"
                     >
                         <Popover.Popup
-                            className={`relative flex w-[384px] flex-col gap-3 rounded-xl border border-(--border) bg-(--card) p-4 text-sm text-(--foreground) shadow-(--shadow) outline-none ${motion}`}
+                            className={`relative flex w-[384px] max-w-[calc(100vw-24px)] flex-col gap-3 rounded-xl border border-(--border) bg-(--card) p-4 text-sm text-(--foreground) shadow-(--shadow) outline-none ${motion}`}
                         >
                             {byId.has(id) && <SharePanel id={id} byId={byId} />}
                             {/* For keyboard and touch screen readers;
