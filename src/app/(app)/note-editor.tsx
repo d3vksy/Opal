@@ -366,7 +366,7 @@ export function NoteEditor({
 
     return (
         <>
-            <header className="flex h-14 flex-none items-center gap-2.5 pr-5 pl-7 text-[13px]">
+            <header className="flex h-14 flex-none items-center gap-2.5 pr-5 pl-7 text-[13px] max-md:gap-1.5 max-md:pr-3 max-md:pl-12">
                 {noteId === null ? (
                     // A new note gets its header once it exists.
                     <span className="ml-auto">
@@ -412,7 +412,7 @@ export function NoteEditor({
                     </>
                 )}
             </header>
-            <div className="min-h-0 flex-1 overflow-auto px-12 pt-6 pb-16">
+            <div className="min-h-0 flex-1 overflow-auto px-12 pt-6 pb-16 max-md:px-5 max-md:pt-3">
                 <div className="mx-auto max-w-[720px]">
                     {status === "error" && (
                         <div
@@ -444,7 +444,7 @@ export function NoteEditor({
                             aria-label="Note title"
                             // A new note starts with the cursor in the title.
                             autoFocus={note === null}
-                            className="mb-5 block w-full border-0 bg-transparent p-0 text-[36px] leading-[1.2] font-bold tracking-[-0.02em] text-(--foreground) caret-(--accent) outline-none placeholder:text-(--muted-foreground)"
+                            className="mb-5 block w-full border-0 bg-transparent p-0 text-[36px] leading-[1.2] font-bold tracking-[-0.02em] text-(--foreground) caret-(--accent) outline-none placeholder:text-(--muted-foreground) max-md:text-[28px]"
                         />
                         <MarkdownEditor
                             initialValue={start.content}
@@ -490,7 +490,7 @@ function Breadcrumb({ id, title }: { id: string; title: string }) {
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
             <ol className="flex gap-1.5 overflow-hidden whitespace-nowrap text-(--muted-foreground)">
                 {ancestors.map((item) => (
-                    <li key={item.id} className="flex gap-1.5">
+                    <li key={item.id} className="flex gap-1.5 max-md:hidden">
                         <Link
                             href={`/notes/${item.id}`}
                             className={`rounded-sm hover:underline ${focusRing}`}
@@ -544,7 +544,8 @@ function SaveStatusText({ status }: { status: SaveStatus }) {
         );
     }
     return (
-        <span className="mr-1.5 text-(--muted-foreground)">
+        // Narrow screens leave it out for the header's buttons.
+        <span className="mr-1.5 text-(--muted-foreground) max-md:hidden">
             {status === "saving" ? "Saving…" : "Saved"}
         </span>
     );

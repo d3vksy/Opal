@@ -73,6 +73,7 @@ import {
 } from "@/lib/tree";
 import { clearUnsaved } from "@/lib/unsaved-notes";
 
+import { useCloseNavDrawer } from "./nav-drawer";
 import { noteIdFromPath } from "./note-path";
 import { useNotes } from "./notes-context";
 import { DeleteDialog, MoveDialog, ShareChangeDialog } from "./tree-dialogs";
@@ -250,6 +251,7 @@ export function NoteTree({
     // The current note comes from the URL, which also changes when a new
     // note gets its id.
     const currentId = noteIdFromPath(usePathname());
+    const closeNavDrawer = useCloseNavDrawer();
     const {
         upsertTreeItem,
         setShareRoots,
@@ -373,6 +375,7 @@ export function NoteTree({
     function newNoteInside(id: string) {
         setOpen(id, true);
         startNewNote(id);
+        closeNavDrawer();
     }
 
     // `refocus` is false when the input was left by clicking elsewhere:
